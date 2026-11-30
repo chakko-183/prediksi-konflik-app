@@ -1,4 +1,3 @@
-%%writefile /content/prediksi-konflik-app/app.py
 import streamlit as st
 import joblib
 import pandas as pd
