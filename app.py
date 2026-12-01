@@ -358,3 +358,54 @@ with g_col2:
     st.markdown("#### 📋 Ringkasan Vektor Fitur (*Model Input*)")
     st.caption("Data aktual yang dikirimkan ke dalam model `RandomForestRegressor`:")
     st.dataframe(df_input, use_container_width=True, hide_index=True)
+
+# --- BARIS 4: REKOMENDASI KEBIJAKAN & TINDAK LANJUT (PRESCRIPTIVE DSS) ---
+st.divider()
+st.markdown("#### 🧭 Rekomendasi Kebijakan & Protokol Tindak Lanjut")
+
+if prediksi_korban >= 1000:
+    rekomendasi_judul = "PROTOKOL DARURAT: Eskalasi Perang Intensitas Tinggi"
+    rekomendasi_list = [
+        "**Kemanusiaan:** Aktivasi koridor bantuan darurat (pangan, medis, dan evakuasi warga sipil) secara masif.",
+        "**Diplomasi & Keamanan:** Intervensi diplomatik tingkat tinggi dan dorongan gencatan senjata multilateral.",
+        "**Ekonomi Darurat:** Pengamanan rantai pasok logistik dasar dan stabilisasi mata uang untuk mencegah kolaps ekonomi."
+    ]
+elif prediksi_korban >= 100:
+    rekomendasi_judul = "PROTOKOL INTERVENSI AKTIF: Pemutusan Siklus Konflik (Conflict Trap)"
+    rekomendasi_list = [
+        "**Resolusi Konflik:** Intensifkan mediasi dengan aktor bersenjata untuk menekan frekuensi insiden tahun berjalan.",
+        "**Stabilitas Makro:** Fokuskan anggaran pada jaring pengaman sosial guna meredam dampak inflasi dan pengangguran.",
+        "**Kesiapsiagaan:** Siapkan kapasitas rumah sakit dan logistik pengungsian di wilayah episentrum konflik."
+    ]
+elif prediksi_korban >= 25:
+    rekomendasi_judul = "PROTOKOL PENCEGAHAN DINI: Mitigasi Tekanan Ekonomi & Gesekan Sosial"
+    rekomendasi_list = [
+        "**Intervensi Ekonomi:** Luncurkan program padat karya untuk menekan pengangguran serta kontrol harga komoditas pokok.",
+        "**Dialog Lokal:** Perkuat rekonsiliasi tingkat komunitas sebelum gesekan bersenjata berkembang menjadi konflik terbuka.",
+        "**Pemantauan Ketat:** Lakukan evaluasi indikator keamanan per kuartal pada wilayah dengan rasio fatalitas tinggi."
+    ]
+else:
+    rekomendasi_judul = "PROTOKOL PEMANTAUAN RUTIN: Pemeliharaan Stabilitas Struktural"
+    rekomendasi_list = [
+        "**Ketahanan Ekonomi:** Pertahankan pertumbuhan GDP per kapita dan jaga inflasi tetap terkendali sebagai penyangga stabilitas.",
+        "**Deteksi Dini:** Pantau indikator persentase kenaikan tahunan (% vs t-1) meski jumlah korban absolut masih di bawah ambang batas.",
+        "**Tata Kelola:** Alokasikan anggaran pada pembangunan infrastruktur dan pendidikan jangka panjang."
+    ]
+
+catatan_tren = ""
+if prediksi_korban < 25 and persen_perubahan >= 30:
+    catatan_tren = f"<p style='color:#fbbf24; margin-top:10px; font-size:0.9rem;'>⚠️ <b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
+
+items_html = "".join([f"<li style='margin-bottom:6px;'>{item}</li>" for item in rekomendasi_list])
+
+st.markdown(f"""
+<div style="background: rgba(30, 41, 59, 0.55); border-left: 5px solid {warna_status}; border-radius: 12px; padding: 20px 24px;">
+    <div style="font-size: 1.1rem; font-weight: 700; color: {warna_status}; margin-bottom: 10px;">
+        {rekomendasi_judul}
+    </div>
+    <ul style="color: #e2e8f0; margin: 0; padding-left: 20px; font-size: 0.95rem;">
+        {items_html}
+    </ul>
+    {catatan_tren}
+</div>
+""", unsafe_allow_html=True)
