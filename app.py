@@ -160,40 +160,85 @@ with st.sidebar:
 # ==========================================
 # 4. KALKULASI PREDIKSI (DENGAN INVERSE LOG)
 # ==========================================
-data_input = {
-    'gdp_per_capita': gdp,
-    'unemployment_rate': unemp,
-    'inflation_rate': inflation,
-    'prev_year_deaths': prev_deaths,
-    'prev_year_events': prev_events,
-    'region_Americas': 1 if region == 'Americas' else 0,
-    'region_Asia': 1 if region == 'Asia' else 0,
-    'region_Europe': 1 if region == 'Europe' else 0,
-    'region_Middle East': 1 if region == 'Middle East' else 0
+REGION_DUMMIES = {
+    'region_Americas': 'Americas',
+    'region_Asia': 'Asia',
+    'region_Europe': 'Europe',
+    'region_Middle East': 'Middle East'
 }
 
-df_input = pd.DataFrame([data_input])[features]
+# Ambang risiko dari tertinggi ke terendah. Dipakai bersama oleh prediksi utama dan analisis skenario.
+RISK_TIERS = [
+    (1000, "KRITIS (High-Intensity War)", "#ef4444"),
+    (100, "TINGGI (Active Armed Conflict)", "#f97316"),
+    (25, "WASPADA (Minor Conflict)", "#eab308"),
+    (0, "RENDAH (Relatively Stable)", "#10b981"),
+]
 
-# Kembalikan hasil prediksi dari skala log1p ke skala jumlah jiwa asli
-prediksi_log = float(model.predict(df_input)[0])
-prediksi_korban = max(0.0, float(np.expm1(prediksi_log)))
+
+def bangun_vektor(gdp, unemp, inflation, prev_deaths, prev_events, region):
+    """Susun vektor fitur dengan urutan kolom yang sama seperti saat pelatihan."""
+    data = {
+        'gdp_per_capita': gdp,
+        'unemployment_rate': unemp,
+        'inflation_rate': inflation,
+        'prev_year_deaths': prev_deaths,
+        'prev_year_events': prev_events,
+    }
+    data.update({kolom: 1 if region == nama else 0 for kolom, nama in REGION_DUMMIES.items()})
+    return pd.DataFrame([data])[features]
+
+
+def prediksi_jiwa(df_fitur):
+    """Model memprediksi log1p(korban); kembalikan ke skala jumlah jiwa asli."""
+    return max(0.0, float(np.expm1(model.predict(df_fitur)[0])))
+
+
+def klasifikasi_risiko(jumlah_jiwa):
+    for batas, label, warna in RISK_TIERS:
+        if jumlah_jiwa >= batas:
+            return label, warna
+
+
+def hitung_skenario(basis, delta_inflasi, delta_pengangguran, pengali_korban, pengali_insiden):
+    """Bandingkan baseline dengan empat skenario yang masing-masing mengubah satu parameter.
+
+    `basis` berisi nilai input baseline. Model, urutan fitur, dan inverse log1p
+    sama dengan prediksi utama, sehingga hasil baseline identik dengan kartu KPI.
+    """
+    definisi = [
+        ("Baseline", "Tidak ada perubahan", {}),
+        ("Inflasi Naik", f"Inflasi +{delta_inflasi:g} poin persen",
+         {'inflation': basis['inflation'] + delta_inflasi}),
+        ("Pengangguran Naik", f"Pengangguran +{delta_pengangguran:g} poin persen",
+         {'unemp': min(basis['unemp'] + delta_pengangguran, 100.0)}),
+        ("Korban Historis Naik", f"Korban jiwa t-1 x{pengali_korban:g}",
+         {'prev_deaths': basis['prev_deaths'] * pengali_korban}),
+        ("Insiden Konflik Naik", f"Insiden t-1 x{pengali_insiden:g}",
+         {'prev_events': basis['prev_events'] * pengali_insiden}),
+    ]
+    baris = []
+    for nama, keterangan, ubah in definisi:
+        nilai = {**basis, **ubah}
+        estimasi = prediksi_jiwa(bangun_vektor(**nilai))
+        label, warna = klasifikasi_risiko(estimasi)
+        baris.append({"Skenario": nama, "Perubahan": keterangan, "Estimasi": estimasi,
+                      "Risiko": label.split(" (")[0], "Warna": warna})
+    hasil = pd.DataFrame(baris)
+    dasar = hasil.loc[0, "Estimasi"]
+    hasil["Selisih"] = hasil["Estimasi"] - dasar
+    hasil["Perubahan (%)"] = (hasil["Selisih"] / dasar * 100) if dasar > 0 else 0.0
+    return hasil
+
+
+df_input = bangun_vektor(gdp, unemp, inflation, prev_deaths, prev_events, region)
+prediksi_korban = prediksi_jiwa(df_input)
 
 selisih = prediksi_korban - prev_deaths
 persen_perubahan = ((selisih / prev_deaths) * 100) if prev_deaths > 0 else 0.0
 
 # Kategorisasi Level Risiko
-if prediksi_korban >= 1000:
-    status_risiko = "KRITIS (High-Intensity War)"
-    warna_status = "#ef4444"
-elif prediksi_korban >= 100:
-    status_risiko = "TINGGI (Active Armed Conflict)"
-    warna_status = "#f97316"
-elif prediksi_korban >= 25:
-    status_risiko = "WASPADA (Minor Conflict)"
-    warna_status = "#eab308"
-else:
-    status_risiko = "RENDAH (Relatively Stable)"
-    warna_status = "#10b981"
+status_risiko, warna_status = klasifikasi_risiko(prediksi_korban)
 
 # ==========================================
 # 5. TAMPILAN UTAMA (DASHBOARD)
@@ -208,13 +253,16 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# --- BARIS 1: 4 KARTU KPI ---
-col1, col2, col3, col4 = st.columns(4)
+tab_prediksi, tab_skenario = st.tabs(["Prediksi", "Analisis Skenario"])
 
-with col1:
-    delta_class = "kpi-delta-up" if selisih > 0 else ("kpi-delta-down" if selisih < 0 else "kpi-delta-neutral")
-    tanda = "+" if selisih > 0 else ""
-    st.markdown(f"""
+with tab_prediksi:
+    # --- BARIS 1: 4 KARTU KPI ---
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        delta_class = "kpi-delta-up" if selisih > 0 else ("kpi-delta-down" if selisih < 0 else "kpi-delta-neutral")
+        tanda = "+" if selisih > 0 else ""
+        st.markdown(f"""
     <div class="kpi-card">
         <div class="kpi-label">Estimasi Korban Tahun Target (t)</div>
         <div class="kpi-value">{prediksi_korban:,.0f} <span style="font-size:1rem;font-weight:400;">jiwa</span></div>
@@ -222,8 +270,8 @@ with col1:
     </div>
     """, unsafe_allow_html=True)
 
-with col2:
-    st.markdown(f"""
+    with col2:
+        st.markdown(f"""
     <div class="kpi-card">
         <div class="kpi-label">Status Klasifikasi Risiko</div>
         <div class="kpi-value" style="font-size:1.25rem; color:{warna_status}; margin-top:6px;">{status_risiko}</div>
@@ -231,9 +279,9 @@ with col2:
     </div>
     """, unsafe_allow_html=True)
 
-with col3:
-    rasio_fatalitas = (prev_deaths / prev_events) if prev_events > 0 else 0
-    st.markdown(f"""
+    with col3:
+        rasio_fatalitas = (prev_deaths / prev_events) if prev_events > 0 else 0
+        st.markdown(f"""
     <div class="kpi-card">
         <div class="kpi-label">Baseline Korban Tahun Lalu</div>
         <div class="kpi-value">{prev_deaths:,.0f} <span style="font-size:1rem;font-weight:400;">jiwa</span></div>
@@ -241,8 +289,8 @@ with col3:
     </div>
     """, unsafe_allow_html=True)
 
-with col4:
-    st.markdown(f"""
+    with col4:
+        st.markdown(f"""
     <div class="kpi-card">
         <div class="kpi-label">Tekanan Ekonomi Makro</div>
         <div class="kpi-value">${gdp:,.0f}</div>
@@ -250,155 +298,155 @@ with col4:
     </div>
     """, unsafe_allow_html=True)
 
-st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("<br>", unsafe_allow_html=True)
 
-# --- BARIS 2: VISUALISASI INTERAKTIF (2 KOLOM) ---
-chart_col1, chart_col2 = st.columns([1.15, 1])
+    # --- BARIS 2: VISUALISASI INTERAKTIF (2 KOLOM) ---
+    chart_col1, chart_col2 = st.columns([1.15, 1])
 
-with chart_col1:
-    st.markdown("#### Perbandingan Korban Jiwa: t-1 vs Estimasi t")
+    with chart_col1:
+        st.markdown("#### Perbandingan Korban Jiwa: t-1 vs Estimasi t")
     
-    fig_bar = go.Figure()
-    fig_bar.add_trace(go.Bar(
-        x=["Tahun Sebelumnya (Aktual t-1)", "Tahun Target (Estimasi Model, t)"],
-        y=[prev_deaths, prediksi_korban],
-        text=[f"{prev_deaths:,.0f} jiwa", f"{prediksi_korban:,.0f} jiwa"],
-        textposition="outside",
-        marker=dict(
-            color=["#3b82f6", warna_status],
-            line=dict(color="rgba(255,255,255,0.2)", width=1.5)
-        ),
-        width=[0.45, 0.45]
-    ))
+        fig_bar = go.Figure()
+        fig_bar.add_trace(go.Bar(
+            x=["Tahun Sebelumnya (Aktual t-1)", "Tahun Target (Estimasi Model, t)"],
+            y=[prev_deaths, prediksi_korban],
+            text=[f"{prev_deaths:,.0f} jiwa", f"{prediksi_korban:,.0f} jiwa"],
+            textposition="outside",
+            marker=dict(
+                color=["#3b82f6", warna_status],
+                line=dict(color="rgba(255,255,255,0.2)", width=1.5)
+            ),
+            width=[0.45, 0.45]
+        ))
 
-    max_y = max(prev_deaths, prediksi_korban, 10) * 1.25
-    fig_bar.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(30, 41, 59, 0.35)",
-        font=dict(color="#e2e8f0"),
-        yaxis=dict(title="Jumlah Korban Jiwa", range=[0, max_y], gridcolor="rgba(255,255,255,0.07)"),
-        xaxis=dict(showgrid=False),
-        margin=dict(l=20, r=20, t=30, b=20),
-        height=370
-    )
-    st.plotly_chart(fig_bar, width="stretch")
-
-with chart_col2:
-    st.markdown("#### Faktor Penentu Utama Model (*Feature Importance*)")
-    
-    if hasattr(model, "feature_importances_"):
-        # Gabungkan kembali bobot One-Hot Encoding region menjadi 1 fitur asli
-        imp_dict = dict(zip(features, model.feature_importances_ * 100))
-        bobot_region = sum(v for k, v in imp_dict.items() if k.startswith('region_'))
-        
-        data_imp_gabungan = [
-            {'Fitur': 'Korban Tahun Lalu (t-1)', 'Bobot (%)': imp_dict.get('prev_year_deaths', 0)},
-            {'Fitur': 'GDP per Capita', 'Bobot (%)': imp_dict.get('gdp_per_capita', 0)},
-            {'Fitur': 'Jumlah Insiden (t-1)', 'Bobot (%)': imp_dict.get('prev_year_events', 0)},
-            {'Fitur': 'Tingkat Inflasi', 'Bobot (%)': imp_dict.get('inflation_rate', 0)},
-            {'Fitur': 'Tingkat Pengangguran', 'Bobot (%)': imp_dict.get('unemployment_rate', 0)},
-            {'Fitur': 'Wilayah Geografis (Region)', 'Bobot (%)': bobot_region}
-        ]
-        
-        df_imp = pd.DataFrame(data_imp_gabungan).sort_values('Bobot (%)', ascending=True)
-
-        fig_imp = px.bar(
-            df_imp,
-            x='Bobot (%)',
-            y='Fitur',
-            orientation='h',
-            text=df_imp['Bobot (%)'].apply(lambda x: f"{x:.1f}%"),
-            color='Bobot (%)',
-            color_continuous_scale=['#38bdf8', '#f97316', '#ef4444']
-        )
-        fig_imp.update_traces(textposition='outside')
-        fig_imp.update_layout(
+        max_y = max(prev_deaths, prediksi_korban, 10) * 1.25
+        fig_bar.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(30, 41, 59, 0.35)",
             font=dict(color="#e2e8f0"),
-            coloraxis_showscale=False,
-            xaxis=dict(title="Kontribusi Pengaruh (%)", range=[0, df_imp['Bobot (%)'].max() * 1.2], gridcolor="rgba(255,255,255,0.07)"),
-            yaxis=dict(title="", showgrid=False),
-            margin=dict(l=10, r=30, t=30, b=20),
+            yaxis=dict(title="Jumlah Korban Jiwa", range=[0, max_y], gridcolor="rgba(255,255,255,0.07)"),
+            xaxis=dict(showgrid=False),
+            margin=dict(l=20, r=20, t=30, b=20),
             height=370
         )
-        st.plotly_chart(fig_imp, width="stretch")
+        st.plotly_chart(fig_bar, width="stretch")
 
-# --- BARIS 3: GAUGE METER & RINGKASAN INPUT ---
-st.divider()
-g_col1, g_col2 = st.columns([1, 1.3])
-
-with g_col1:
-    st.markdown("#### Indeks Intensitas Eskalasi")
-    fig_gauge = go.Figure(go.Indicator(
-        mode="gauge+number",
-        value=prediksi_korban,
-        number={'suffix': " jiwa", 'font': {'size': 28, 'color': '#f8fafc'}},
-        gauge={
-            'axis': {'range': [0, max(2000, prediksi_korban * 1.2)], 'tickcolor': "#94a3b8"},
-            'bar': {'color': warna_status},
-            'bgcolor': "rgba(30, 41, 59, 0.5)",
-            'steps': [
-                {'range': [0, 25], 'color': "rgba(16, 185, 129, 0.25)"},
-                {'range': [25, 100], 'color': "rgba(234, 179, 8, 0.25)"},
-                {'range': [100, 1000], 'color': "rgba(249, 115, 22, 0.25)"},
-                {'range': [1000, max(2000, prediksi_korban * 1.2)], 'color': "rgba(239, 68, 68, 0.25)"}
+    with chart_col2:
+        st.markdown("#### Faktor Penentu Utama Model (*Feature Importance*)")
+    
+        if hasattr(model, "feature_importances_"):
+            # Gabungkan kembali bobot One-Hot Encoding region menjadi 1 fitur asli
+            imp_dict = dict(zip(features, model.feature_importances_ * 100))
+            bobot_region = sum(v for k, v in imp_dict.items() if k.startswith('region_'))
+        
+            data_imp_gabungan = [
+                {'Fitur': 'Korban Tahun Lalu (t-1)', 'Bobot (%)': imp_dict.get('prev_year_deaths', 0)},
+                {'Fitur': 'GDP per Capita', 'Bobot (%)': imp_dict.get('gdp_per_capita', 0)},
+                {'Fitur': 'Jumlah Insiden (t-1)', 'Bobot (%)': imp_dict.get('prev_year_events', 0)},
+                {'Fitur': 'Tingkat Inflasi', 'Bobot (%)': imp_dict.get('inflation_rate', 0)},
+                {'Fitur': 'Tingkat Pengangguran', 'Bobot (%)': imp_dict.get('unemployment_rate', 0)},
+                {'Fitur': 'Wilayah Geografis (Region)', 'Bobot (%)': bobot_region}
             ]
-        }
-    ))
-    fig_gauge.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#e2e8f0"),
-        margin=dict(l=20, r=20, t=20, b=20),
-        height=250
-    )
-    st.plotly_chart(fig_gauge, width="stretch")
+        
+            df_imp = pd.DataFrame(data_imp_gabungan).sort_values('Bobot (%)', ascending=True)
 
-with g_col2:
-    st.markdown("#### Ringkasan Vektor Fitur (*Model Input*)")
-    st.caption("Data aktual yang dikirimkan ke dalam model `RandomForestRegressor`:")
-    st.dataframe(df_input, width="stretch", hide_index=True)
+            fig_imp = px.bar(
+                df_imp,
+                x='Bobot (%)',
+                y='Fitur',
+                orientation='h',
+                text=df_imp['Bobot (%)'].apply(lambda x: f"{x:.1f}%"),
+                color='Bobot (%)',
+                color_continuous_scale=['#38bdf8', '#f97316', '#ef4444']
+            )
+            fig_imp.update_traces(textposition='outside')
+            fig_imp.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(30, 41, 59, 0.35)",
+                font=dict(color="#e2e8f0"),
+                coloraxis_showscale=False,
+                xaxis=dict(title="Kontribusi Pengaruh (%)", range=[0, df_imp['Bobot (%)'].max() * 1.2], gridcolor="rgba(255,255,255,0.07)"),
+                yaxis=dict(title="", showgrid=False),
+                margin=dict(l=10, r=30, t=30, b=20),
+                height=370
+            )
+            st.plotly_chart(fig_imp, width="stretch")
 
-# --- BARIS 4: REKOMENDASI KEBIJAKAN & TINDAK LANJUT (PRESCRIPTIVE DSS) ---
-st.divider()
-st.markdown("#### Rekomendasi Kebijakan & Protokol Tindak Lanjut")
+    # --- BARIS 3: GAUGE METER & RINGKASAN INPUT ---
+    st.divider()
+    g_col1, g_col2 = st.columns([1, 1.3])
 
-if prediksi_korban >= 1000:
-    rekomendasi_judul = "PROTOKOL DARURAT: Eskalasi Perang Intensitas Tinggi"
-    rekomendasi_list = [
-        "<b>Kemanusiaan:</b> Aktivasi koridor bantuan darurat (pangan, medis, dan evakuasi warga sipil) secara masif.",
-        "<b>Diplomasi & Keamanan:</b> Intervensi diplomatik tingkat tinggi dan dorongan gencatan senjata multilateral.",
-        "<b>Ekonomi Darurat:</b> Pengamanan rantai pasok logistik dasar dan stabilisasi mata uang untuk mencegah kolaps ekonomi."
-    ]
-elif prediksi_korban >= 100:
-    rekomendasi_judul = "PROTOKOL INTERVENSI AKTIF: Pemutusan Siklus Konflik (Conflict Trap)"
-    rekomendasi_list = [
-        "<b>Resolusi Konflik:</b> Intensifkan mediasi dengan aktor bersenjata untuk menekan frekuensi insiden tahun berjalan.",
-        "<b>Stabilitas Makro:</b> Fokuskan anggaran pada jaring pengaman sosial guna meredam dampak inflasi dan pengangguran.",
-        "<b>Kesiapsiagaan:</b> Siapkan kapasitas rumah sakit dan logistik pengungsian di wilayah episentrum konflik."
-    ]
-elif prediksi_korban >= 25:
-    rekomendasi_judul = "PROTOKOL PENCEGAHAN DINI: Mitigasi Tekanan Ekonomi & Gesekan Sosial"
-    rekomendasi_list = [
-        "<b>Intervensi Ekonomi:</b> Luncurkan program padat karya untuk menekan pengangguran serta kontrol harga komoditas pokok.",
-        "<b>Dialog Lokal:</b> Perkuat rekonsiliasi tingkat komunitas sebelum gesekan bersenjata berkembang menjadi konflik terbuka.",
-        "<b>Pemantauan Ketat:</b> Lakukan evaluasi indikator keamanan per kuartal pada wilayah dengan rasio fatalitas tinggi."
-    ]
-else:
-    rekomendasi_judul = "PROTOKOL PEMANTAUAN RUTIN: Pemeliharaan Stabilitas Struktural"
-    rekomendasi_list = [
-        "<b>Ketahanan Ekonomi:</b> Pertahankan pertumbuhan GDP per kapita dan jaga inflasi tetap terkendali sebagai penyangga stabilitas.",
-        "<b>Deteksi Dini:</b> Pantau indikator persentase kenaikan tahunan (% vs t-1) meski jumlah korban absolut masih di bawah ambang batas.",
-        "<b>Tata Kelola:</b> Alokasikan anggaran pada pembangunan infrastruktur dan pendidikan jangka panjang."
-    ]
+    with g_col1:
+        st.markdown("#### Indeks Intensitas Eskalasi")
+        fig_gauge = go.Figure(go.Indicator(
+            mode="gauge+number",
+            value=prediksi_korban,
+            number={'suffix': " jiwa", 'font': {'size': 28, 'color': '#f8fafc'}},
+            gauge={
+                'axis': {'range': [0, max(2000, prediksi_korban * 1.2)], 'tickcolor': "#94a3b8"},
+                'bar': {'color': warna_status},
+                'bgcolor': "rgba(30, 41, 59, 0.5)",
+                'steps': [
+                    {'range': [0, 25], 'color': "rgba(16, 185, 129, 0.25)"},
+                    {'range': [25, 100], 'color': "rgba(234, 179, 8, 0.25)"},
+                    {'range': [100, 1000], 'color': "rgba(249, 115, 22, 0.25)"},
+                    {'range': [1000, max(2000, prediksi_korban * 1.2)], 'color': "rgba(239, 68, 68, 0.25)"}
+                ]
+            }
+        ))
+        fig_gauge.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#e2e8f0"),
+            margin=dict(l=20, r=20, t=20, b=20),
+            height=250
+        )
+        st.plotly_chart(fig_gauge, width="stretch")
 
-catatan_tren = ""
-if prediksi_korban < 25 and persen_perubahan >= 30:
-    catatan_tren = f"<p style='color:#fbbf24; margin-top:10px; font-size:0.9rem;'><b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
+    with g_col2:
+        st.markdown("#### Ringkasan Vektor Fitur (*Model Input*)")
+        st.caption("Data aktual yang dikirimkan ke dalam model `RandomForestRegressor`:")
+        st.dataframe(df_input, width="stretch", hide_index=True)
 
-items_html = "".join([f"<li style='margin-bottom:6px;'>{item}</li>" for item in rekomendasi_list])
+    # --- BARIS 4: REKOMENDASI KEBIJAKAN & TINDAK LANJUT (PRESCRIPTIVE DSS) ---
+    st.divider()
+    st.markdown("#### Rekomendasi Kebijakan & Protokol Tindak Lanjut")
 
-st.markdown(f"""
+    if prediksi_korban >= 1000:
+        rekomendasi_judul = "PROTOKOL DARURAT: Eskalasi Perang Intensitas Tinggi"
+        rekomendasi_list = [
+            "<b>Kemanusiaan:</b> Aktivasi koridor bantuan darurat (pangan, medis, dan evakuasi warga sipil) secara masif.",
+            "<b>Diplomasi & Keamanan:</b> Intervensi diplomatik tingkat tinggi dan dorongan gencatan senjata multilateral.",
+            "<b>Ekonomi Darurat:</b> Pengamanan rantai pasok logistik dasar dan stabilisasi mata uang untuk mencegah kolaps ekonomi."
+        ]
+    elif prediksi_korban >= 100:
+        rekomendasi_judul = "PROTOKOL INTERVENSI AKTIF: Pemutusan Siklus Konflik (Conflict Trap)"
+        rekomendasi_list = [
+            "<b>Resolusi Konflik:</b> Intensifkan mediasi dengan aktor bersenjata untuk menekan frekuensi insiden tahun berjalan.",
+            "<b>Stabilitas Makro:</b> Fokuskan anggaran pada jaring pengaman sosial guna meredam dampak inflasi dan pengangguran.",
+            "<b>Kesiapsiagaan:</b> Siapkan kapasitas rumah sakit dan logistik pengungsian di wilayah episentrum konflik."
+        ]
+    elif prediksi_korban >= 25:
+        rekomendasi_judul = "PROTOKOL PENCEGAHAN DINI: Mitigasi Tekanan Ekonomi & Gesekan Sosial"
+        rekomendasi_list = [
+            "<b>Intervensi Ekonomi:</b> Luncurkan program padat karya untuk menekan pengangguran serta kontrol harga komoditas pokok.",
+            "<b>Dialog Lokal:</b> Perkuat rekonsiliasi tingkat komunitas sebelum gesekan bersenjata berkembang menjadi konflik terbuka.",
+            "<b>Pemantauan Ketat:</b> Lakukan evaluasi indikator keamanan per kuartal pada wilayah dengan rasio fatalitas tinggi."
+        ]
+    else:
+        rekomendasi_judul = "PROTOKOL PEMANTAUAN RUTIN: Pemeliharaan Stabilitas Struktural"
+        rekomendasi_list = [
+            "<b>Ketahanan Ekonomi:</b> Pertahankan pertumbuhan GDP per kapita dan jaga inflasi tetap terkendali sebagai penyangga stabilitas.",
+            "<b>Deteksi Dini:</b> Pantau indikator persentase kenaikan tahunan (% vs t-1) meski jumlah korban absolut masih di bawah ambang batas.",
+            "<b>Tata Kelola:</b> Alokasikan anggaran pada pembangunan infrastruktur dan pendidikan jangka panjang."
+        ]
+
+    catatan_tren = ""
+    if prediksi_korban < 25 and persen_perubahan >= 30:
+        catatan_tren = f"<p style='color:#fbbf24; margin-top:10px; font-size:0.9rem;'><b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
+
+    items_html = "".join([f"<li style='margin-bottom:6px;'>{item}</li>" for item in rekomendasi_list])
+
+    st.markdown(f"""
 <div style="background: rgba(30, 41, 59, 0.55); border-left: 5px solid {warna_status}; border-radius: 12px; padding: 20px 24px;">
     <div style="font-size: 1.1rem; font-weight: 700; color: {warna_status}; margin-bottom: 10px;">
         {rekomendasi_judul}
@@ -409,3 +457,79 @@ st.markdown(f"""
     {catatan_tren}
 </div>
 """, unsafe_allow_html=True)
+
+
+# ==========================================
+# 6. ANALISIS SKENARIO KOMPARATIF
+# ==========================================
+with tab_skenario:
+    st.markdown("#### Analisis Skenario Komparatif")
+    st.caption(
+        "Baseline mengikuti input di sidebar. Setiap skenario hanya mengubah satu parameter, "
+        "sedangkan parameter lain, model, dan praproses tetap sama dengan tab Prediksi."
+    )
+
+    p1, p2, p3, p4 = st.columns(4)
+    with p1:
+        delta_inflasi = st.number_input("Kenaikan inflasi (poin persen)", min_value=0.0, max_value=100.0, value=10.0, step=1.0)
+    with p2:
+        delta_pengangguran = st.number_input("Kenaikan pengangguran (poin persen)", min_value=0.0, max_value=50.0, value=5.0, step=1.0)
+    with p3:
+        pengali_korban = st.number_input("Pengali korban jiwa t-1", min_value=1.0, max_value=10.0, value=2.0, step=0.5)
+    with p4:
+        pengali_insiden = st.number_input("Pengali insiden t-1", min_value=1.0, max_value=10.0, value=2.0, step=0.5)
+
+    basis = dict(gdp=gdp, unemp=unemp, inflation=inflation, prev_deaths=prev_deaths,
+                 prev_events=prev_events, region=region)
+    df_skenario = hitung_skenario(basis, delta_inflasi, delta_pengangguran, pengali_korban, pengali_insiden)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    tabel = pd.DataFrame({
+        "Skenario": df_skenario["Skenario"],
+        "Perubahan Parameter": df_skenario["Perubahan"],
+        "Estimasi Korban (jiwa)": df_skenario["Estimasi"].round(0).astype(int),
+        "Klasifikasi Risiko": df_skenario["Risiko"],
+        "Selisih vs Baseline (jiwa)": df_skenario["Selisih"].apply(lambda v: f"{v:+,.0f}"),
+        "Perubahan vs Baseline (%)": df_skenario["Perubahan (%)"].apply(lambda v: f"{v:+.1f}%"),
+    })
+    st.dataframe(tabel, width="stretch", hide_index=True)
+
+    peta_warna = {label.split(" (")[0]: warna for _, label, warna in RISK_TIERS}
+    urutan_risiko = [label.split(" (")[0] for _, label, _ in RISK_TIERS][::-1]
+    df_plot = df_skenario.assign(Teks=df_skenario["Estimasi"].apply(lambda v: f"{v:,.0f}"))
+    fig_skenario = px.bar(
+        df_plot,
+        x="Skenario",
+        y="Estimasi",
+        color="Risiko",
+        text="Teks",
+        color_discrete_map=peta_warna,
+        category_orders={"Skenario": list(df_skenario["Skenario"]), "Risiko": urutan_risiko},
+        labels={"Estimasi": "Estimasi korban jiwa (jiwa)", "Risiko": "Klasifikasi risiko"},
+    )
+    fig_skenario.add_hline(
+        y=df_skenario.loc[0, "Estimasi"], line_dash="dash", line_color="#94a3b8",
+        annotation_text="Baseline", annotation_position="top left"
+    )
+    fig_skenario.update_traces(textposition="outside")
+    fig_skenario.update_layout(
+        title="Estimasi Korban Jiwa per Skenario",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(30, 41, 59, 0.35)",
+        font=dict(color="#e2e8f0"),
+        xaxis=dict(title="Skenario", showgrid=False),
+        yaxis=dict(gridcolor="rgba(255,255,255,0.07)"),
+        margin=dict(l=20, r=20, t=50, b=20),
+        height=400
+    )
+    st.plotly_chart(fig_skenario, width="stretch")
+
+    if (df_skenario["Selisih"].iloc[1:] < 0).any():
+        st.warning(
+            "Sebagian skenario menurunkan estimasi. Random Forest tidak menjamin respons yang "
+            "searah dengan arah perubahan input, sehingga hasil ini perlu dibaca sebagai perilaku model."
+        )
+    st.caption(
+        "Perbandingan ini menunjukkan sensitivitas model terhadap perubahan input, bukan efek sebab-akibat. "
+        "Estimasi untuk nilai di luar rentang data latih kurang dapat diandalkan."
+    )
