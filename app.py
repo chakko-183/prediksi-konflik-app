@@ -114,8 +114,8 @@ model, features = load_model()
 # 3. SIDEBAR: PARAMETER SIMULASI
 # ==========================================
 with st.sidebar:
-    st.markdown("### ⚙️ Parameter Simulasi Negara")
-    st.caption("Masukkan indikator makroekonomi & historis konflik tahun sebelumnya ($t-1$).")
+    st.markdown("### Parameter Simulasi Negara")
+    st.caption("Indikator ekonomi diisi untuk tahun target (t). Riwayat konflik diisi dari tahun sebelumnya (t-1).")
     
     # Preset Skenario Lengkap (Rendah, Waspada, Tinggi, Kritis)
     skenario = st.selectbox(
@@ -141,21 +141,21 @@ with st.sidebar:
         def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 3500.0, 6.0, 4.5, 120, 15, "Asia"
 
     st.divider()
-    st.markdown("**🌍 Wilayah Geografis**")
+    st.markdown("**Wilayah Geografis**")
     region_list = ["Africa", "Americas", "Asia", "Europe", "Middle East"]
     region = st.selectbox("Region", region_list, index=region_list.index(def_reg))
 
-    st.markdown("**📊 Indikator World Bank**")
+    st.markdown("**Indikator World Bank (tahun t)**")
     gdp = st.number_input("GDP per Capita (USD)", min_value=100.0, max_value=150000.0, value=def_gdp, step=250.0)
     unemp = st.slider("Unemployment Rate (%)", min_value=0.0, max_value=50.0, value=def_unemp, step=0.1)
     inflation = st.slider("Inflation Rate (%)", min_value=-5.0, max_value=100.0, value=def_inf, step=0.2)
 
-    st.markdown("**🔥 Historis UCDP (Tahun Sebelumnya)**")
+    st.markdown("**Historis UCDP (tahun t-1)**")
     prev_deaths = st.number_input("Korban Jiwa Tahun Lalu (jiwa)", min_value=0, max_value=500000, value=def_deaths, step=10)
     prev_events = st.number_input("Jumlah Insiden Tahun Lalu (kejadian)", min_value=0, max_value=50000, value=def_events, step=5)
 
     st.markdown("<br>", unsafe_allow_html=True)
-    hitung_btn = st.button("🚀 Jalankan Simulasi Prediksi")
+    hitung_btn = st.button("Jalankan Simulasi Prediksi", icon=":material/play_arrow:")
 
 # ==========================================
 # 4. KALKULASI PREDIKSI (DENGAN INVERSE LOG)
@@ -216,7 +216,7 @@ with col1:
     tanda = "+" if selisih > 0 else ""
     st.markdown(f"""
     <div class="kpi-card">
-        <div class="kpi-label">Prediksi Korban Tahun Depan</div>
+        <div class="kpi-label">Estimasi Korban Tahun Target (t)</div>
         <div class="kpi-value">{prediksi_korban:,.0f} <span style="font-size:1rem;font-weight:400;">jiwa</span></div>
         <div class="{delta_class}">{tanda}{selisih:,.0f} jiwa ({tanda}{persen_perubahan:.1f}% vs t-1)</div>
     </div>
@@ -256,11 +256,11 @@ st.markdown("<br>", unsafe_allow_html=True)
 chart_col1, chart_col2 = st.columns([1.15, 1])
 
 with chart_col1:
-    st.markdown("#### 📈 Perbandingan Trajektori Korban Jiwa ($t-1$ vs Prediksi $t$)")
+    st.markdown("#### Perbandingan Korban Jiwa: t-1 vs Estimasi t")
     
     fig_bar = go.Figure()
     fig_bar.add_trace(go.Bar(
-        x=["Tahun Sebelumnya (Aktual t-1)", "Tahun Depan (Prediksi Model)"],
+        x=["Tahun Sebelumnya (Aktual t-1)", "Tahun Target (Estimasi Model, t)"],
         y=[prev_deaths, prediksi_korban],
         text=[f"{prev_deaths:,.0f} jiwa", f"{prediksi_korban:,.0f} jiwa"],
         textposition="outside",
@@ -281,10 +281,10 @@ with chart_col1:
         margin=dict(l=20, r=20, t=30, b=20),
         height=370
     )
-    st.plotly_chart(fig_bar, use_container_width=True)
+    st.plotly_chart(fig_bar, width="stretch")
 
 with chart_col2:
-    st.markdown("#### 🧠 Faktor Penentu Utama Model (*Feature Importance*)")
+    st.markdown("#### Faktor Penentu Utama Model (*Feature Importance*)")
     
     if hasattr(model, "feature_importances_"):
         # Gabungkan kembali bobot One-Hot Encoding region menjadi 1 fitur asli
@@ -322,14 +322,14 @@ with chart_col2:
             margin=dict(l=10, r=30, t=30, b=20),
             height=370
         )
-        st.plotly_chart(fig_imp, use_container_width=True)
+        st.plotly_chart(fig_imp, width="stretch")
 
 # --- BARIS 3: GAUGE METER & RINGKASAN INPUT ---
 st.divider()
 g_col1, g_col2 = st.columns([1, 1.3])
 
 with g_col1:
-    st.markdown("#### 🎯 Indeks Intensitas Eskalasi")
+    st.markdown("#### Indeks Intensitas Eskalasi")
     fig_gauge = go.Figure(go.Indicator(
         mode="gauge+number",
         value=prediksi_korban,
@@ -352,49 +352,49 @@ with g_col1:
         margin=dict(l=20, r=20, t=20, b=20),
         height=250
     )
-    st.plotly_chart(fig_gauge, use_container_width=True)
+    st.plotly_chart(fig_gauge, width="stretch")
 
 with g_col2:
-    st.markdown("#### 📋 Ringkasan Vektor Fitur (*Model Input*)")
+    st.markdown("#### Ringkasan Vektor Fitur (*Model Input*)")
     st.caption("Data aktual yang dikirimkan ke dalam model `RandomForestRegressor`:")
-    st.dataframe(df_input, use_container_width=True, hide_index=True)
+    st.dataframe(df_input, width="stretch", hide_index=True)
 
 # --- BARIS 4: REKOMENDASI KEBIJAKAN & TINDAK LANJUT (PRESCRIPTIVE DSS) ---
 st.divider()
-st.markdown("#### 🧭 Rekomendasi Kebijakan & Protokol Tindak Lanjut")
+st.markdown("#### Rekomendasi Kebijakan & Protokol Tindak Lanjut")
 
 if prediksi_korban >= 1000:
     rekomendasi_judul = "PROTOKOL DARURAT: Eskalasi Perang Intensitas Tinggi"
     rekomendasi_list = [
-        "**Kemanusiaan:** Aktivasi koridor bantuan darurat (pangan, medis, dan evakuasi warga sipil) secara masif.",
-        "**Diplomasi & Keamanan:** Intervensi diplomatik tingkat tinggi dan dorongan gencatan senjata multilateral.",
-        "**Ekonomi Darurat:** Pengamanan rantai pasok logistik dasar dan stabilisasi mata uang untuk mencegah kolaps ekonomi."
+        "<b>Kemanusiaan:</b> Aktivasi koridor bantuan darurat (pangan, medis, dan evakuasi warga sipil) secara masif.",
+        "<b>Diplomasi & Keamanan:</b> Intervensi diplomatik tingkat tinggi dan dorongan gencatan senjata multilateral.",
+        "<b>Ekonomi Darurat:</b> Pengamanan rantai pasok logistik dasar dan stabilisasi mata uang untuk mencegah kolaps ekonomi."
     ]
 elif prediksi_korban >= 100:
     rekomendasi_judul = "PROTOKOL INTERVENSI AKTIF: Pemutusan Siklus Konflik (Conflict Trap)"
     rekomendasi_list = [
-        "**Resolusi Konflik:** Intensifkan mediasi dengan aktor bersenjata untuk menekan frekuensi insiden tahun berjalan.",
-        "**Stabilitas Makro:** Fokuskan anggaran pada jaring pengaman sosial guna meredam dampak inflasi dan pengangguran.",
-        "**Kesiapsiagaan:** Siapkan kapasitas rumah sakit dan logistik pengungsian di wilayah episentrum konflik."
+        "<b>Resolusi Konflik:</b> Intensifkan mediasi dengan aktor bersenjata untuk menekan frekuensi insiden tahun berjalan.",
+        "<b>Stabilitas Makro:</b> Fokuskan anggaran pada jaring pengaman sosial guna meredam dampak inflasi dan pengangguran.",
+        "<b>Kesiapsiagaan:</b> Siapkan kapasitas rumah sakit dan logistik pengungsian di wilayah episentrum konflik."
     ]
 elif prediksi_korban >= 25:
     rekomendasi_judul = "PROTOKOL PENCEGAHAN DINI: Mitigasi Tekanan Ekonomi & Gesekan Sosial"
     rekomendasi_list = [
-        "**Intervensi Ekonomi:** Luncurkan program padat karya untuk menekan pengangguran serta kontrol harga komoditas pokok.",
-        "**Dialog Lokal:** Perkuat rekonsiliasi tingkat komunitas sebelum gesekan bersenjata berkembang menjadi konflik terbuka.",
-        "**Pemantauan Ketat:** Lakukan evaluasi indikator keamanan per kuartal pada wilayah dengan rasio fatalitas tinggi."
+        "<b>Intervensi Ekonomi:</b> Luncurkan program padat karya untuk menekan pengangguran serta kontrol harga komoditas pokok.",
+        "<b>Dialog Lokal:</b> Perkuat rekonsiliasi tingkat komunitas sebelum gesekan bersenjata berkembang menjadi konflik terbuka.",
+        "<b>Pemantauan Ketat:</b> Lakukan evaluasi indikator keamanan per kuartal pada wilayah dengan rasio fatalitas tinggi."
     ]
 else:
     rekomendasi_judul = "PROTOKOL PEMANTAUAN RUTIN: Pemeliharaan Stabilitas Struktural"
     rekomendasi_list = [
-        "**Ketahanan Ekonomi:** Pertahankan pertumbuhan GDP per kapita dan jaga inflasi tetap terkendali sebagai penyangga stabilitas.",
-        "**Deteksi Dini:** Pantau indikator persentase kenaikan tahunan (% vs t-1) meski jumlah korban absolut masih di bawah ambang batas.",
-        "**Tata Kelola:** Alokasikan anggaran pada pembangunan infrastruktur dan pendidikan jangka panjang."
+        "<b>Ketahanan Ekonomi:</b> Pertahankan pertumbuhan GDP per kapita dan jaga inflasi tetap terkendali sebagai penyangga stabilitas.",
+        "<b>Deteksi Dini:</b> Pantau indikator persentase kenaikan tahunan (% vs t-1) meski jumlah korban absolut masih di bawah ambang batas.",
+        "<b>Tata Kelola:</b> Alokasikan anggaran pada pembangunan infrastruktur dan pendidikan jangka panjang."
     ]
 
 catatan_tren = ""
 if prediksi_korban < 25 and persen_perubahan >= 30:
-    catatan_tren = f"<p style='color:#fbbf24; margin-top:10px; font-size:0.9rem;'>⚠️ <b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
+    catatan_tren = f"<p style='color:#fbbf24; margin-top:10px; font-size:0.9rem;'><b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
 
 items_html = "".join([f"<li style='margin-bottom:6px;'>{item}</li>" for item in rekomendasi_list])
 
