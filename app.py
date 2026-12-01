@@ -348,7 +348,3 @@ with g_col2:
     st.markdown("#### 📋 Ringkasan Vektor Fitur (*Model Input*)")
     st.caption("Data aktual yang dikirimkan ke dalam model `RandomForestRegressor`:")
     st.dataframe(df_input, use_container_width=True, hide_index=True)
-    st.info(
-        "💡 **Tips Presentasi:** Gunakan dropdown **Preset Skenario** di panel kiri untuk mendemonstrasikan "
-        "bagaimana perubahan kondisi ekonomi dan riwayat konflik langsung mengubah tingkat risiko dan grafik secara *real-time*."
-    )
