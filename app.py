@@ -117,18 +117,26 @@ with st.sidebar:
     st.markdown("### ⚙️ Parameter Simulasi Negara")
     st.caption("Masukkan indikator makroekonomi & historis konflik tahun sebelumnya ($t-1$).")
     
-    # Preset Skenario Cepat
+    # Preset Skenario Lengkap (Rendah, Waspada, Tinggi, Kritis)
     skenario = st.selectbox(
         "Pilih Preset Skenario (Opsional):",
-        ["Custom Input", "Stabil (Ekonomi Kuat, Minim Konflik)", "Waspada (Tekanan Ekonomi & Konflik Sedang)", "Kritis (Eskalasi Tinggi & Inflasi Berat)"]
+        [
+            "Custom Input",
+            "Stabil (Ekonomi Kuat, Minim Konflik)",
+            "Waspada (Tekanan Ekonomi & Konflik Sedang)",
+            "Tinggi (Konflik Bersenjata Aktif)",
+            "Kritis (Eskalasi Tinggi & Inflasi Berat)"
+        ]
     )
     
     if skenario == "Stabil (Ekonomi Kuat, Minim Konflik)":
         def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 18500.0, 4.2, 2.3, 5, 2, "Europe"
     elif skenario == "Waspada (Tekanan Ekonomi & Konflik Sedang)":
-        def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 3200.0, 8.5, 7.8, 250, 35, "Asia"
+        def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 3200.0, 8.5, 7.8, 120, 20, "Asia"
+    elif skenario == "Tinggi (Konflik Bersenjata Aktif)":
+        def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 2200.0, 10.5, 11.0, 650, 80, "Africa"
     elif skenario == "Kritis (Eskalasi Tinggi & Inflasi Berat)":
-        def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 1100.0, 16.4, 24.5, 1850, 210, "Middle East"
+        def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 1100.0, 16.4, 24.5, 6500, 550, "Middle East"
     else:
         def_gdp, def_unemp, def_inf, def_deaths, def_events, def_reg = 3500.0, 6.0, 4.5, 120, 15, "Asia"
 
@@ -150,7 +158,7 @@ with st.sidebar:
     hitung_btn = st.button("🚀 Jalankan Simulasi Prediksi")
 
 # ==========================================
-# 4. KALKULASI PREDIKSI
+# 4. KALKULASI PREDIKSI (DENGAN INVERSE LOG)
 # ==========================================
 data_input = {
     'gdp_per_capita': gdp,
@@ -165,7 +173,11 @@ data_input = {
 }
 
 df_input = pd.DataFrame([data_input])[features]
-prediksi_korban = float(model.predict(df_input)[0])
+
+# Kembalikan hasil prediksi dari skala log1p ke skala jumlah jiwa asli
+prediksi_log = float(model.predict(df_input)[0])
+prediksi_korban = max(0.0, float(np.expm1(prediksi_log)))
+
 selisih = prediksi_korban - prev_deaths
 persen_perubahan = ((selisih / prev_deaths) * 100) if prev_deaths > 0 else 0.0
 
@@ -274,23 +286,21 @@ with chart_col1:
 with chart_col2:
     st.markdown("#### 🧠 Faktor Penentu Utama Model (*Feature Importance*)")
     
-    # Ambil nilai feature importance langsung dari model Random Forest
     if hasattr(model, "feature_importances_"):
-        label_map = {
-            'prev_year_deaths': 'Korban Tahun Lalu (t-1)',
-            'prev_year_events': 'Jumlah Insiden (t-1)',
-            'gdp_per_capita': 'GDP per Capita',
-            'inflation_rate': 'Tingkat Inflasi',
-            'unemployment_rate': 'Tingkat Pengangguran',
-            'region_Middle East': 'Region: Middle East',
-            'region_Asia': 'Region: Asia',
-            'region_Americas': 'Region: Americas',
-            'region_Europe': 'Region: Europe'
-        }
-        df_imp = pd.DataFrame({
-            'Fitur': [label_map.get(f, f) for f in features],
-            'Bobot (%)': model.feature_importances_ * 100
-        }).sort_values('Bobot (%)', ascending=True)
+        # Gabungkan kembali bobot One-Hot Encoding region menjadi 1 fitur asli
+        imp_dict = dict(zip(features, model.feature_importances_ * 100))
+        bobot_region = sum(v for k, v in imp_dict.items() if k.startswith('region_'))
+        
+        data_imp_gabungan = [
+            {'Fitur': 'Korban Tahun Lalu (t-1)', 'Bobot (%)': imp_dict.get('prev_year_deaths', 0)},
+            {'Fitur': 'GDP per Capita', 'Bobot (%)': imp_dict.get('gdp_per_capita', 0)},
+            {'Fitur': 'Jumlah Insiden (t-1)', 'Bobot (%)': imp_dict.get('prev_year_events', 0)},
+            {'Fitur': 'Tingkat Inflasi', 'Bobot (%)': imp_dict.get('inflation_rate', 0)},
+            {'Fitur': 'Tingkat Pengangguran', 'Bobot (%)': imp_dict.get('unemployment_rate', 0)},
+            {'Fitur': 'Wilayah Geografis (Region)', 'Bobot (%)': bobot_region}
+        ]
+        
+        df_imp = pd.DataFrame(data_imp_gabungan).sort_values('Bobot (%)', ascending=True)
 
         fig_imp = px.bar(
             df_imp,
