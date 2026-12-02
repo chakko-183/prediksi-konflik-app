@@ -1,5 +1,6 @@
 import streamlit as st
 import joblib
+from pathlib import Path
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
@@ -115,7 +116,7 @@ model, features = load_model()
 # ==========================================
 with st.sidebar:
     st.markdown("### Parameter Simulasi Negara")
-    st.caption("Indikator ekonomi diisi untuk tahun target (t). Riwayat konflik diisi dari tahun sebelumnya (t-1).")
+    st.caption("Berlaku untuk tab Prediksi dan Analisis Skenario. Indikator ekonomi diisi untuk tahun target (t). Riwayat konflik diisi dari tahun sebelumnya (t-1).")
     
     # Preset Skenario Lengkap (Rendah, Waspada, Tinggi, Kritis)
     skenario = st.selectbox(
@@ -253,7 +254,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-tab_prediksi, tab_skenario = st.tabs(["Prediksi", "Analisis Skenario"])
+tab_peta, tab_prediksi, tab_skenario = st.tabs(["Peta Konflik", "Prediksi", "Analisis Skenario"])
 
 with tab_prediksi:
     # --- BARIS 1: 4 KARTU KPI ---
@@ -533,3 +534,145 @@ with tab_skenario:
         "Perbandingan ini menunjukkan sensitivitas model terhadap perubahan input, bukan efek sebab-akibat. "
         "Estimasi untuk nilai di luar rentang data latih kurang dapat diandalkan."
     )
+
+
+# ==========================================
+# 7. PETA KONFLIK & KLASTER GEOGRAFIS
+# ==========================================
+GEO_DIR = Path(__file__).parent / "data"
+PALET_KLASTER = ["#38bdf8", "#f97316", "#a78bfa", "#34d399", "#f472b6",
+                 "#facc15", "#60a5fa", "#fb7185", "#2dd4bf", "#c084fc"]
+
+
+@st.cache_data
+def muat_data_geo():
+    return pd.read_csv(GEO_DIR / "geo_cells.csv"), pd.read_csv(GEO_DIR / "geo_clusters.csv")
+
+
+def kartu_kpi(label, nilai, keterangan):
+    return f"""
+    <div class="kpi-card">
+        <div class="kpi-label">{label}</div>
+        <div class="kpi-value">{nilai}</div>
+        <div class="kpi-delta-neutral">{keterangan}</div>
+    </div>
+    """
+
+
+with tab_peta:
+    st.markdown("#### Peta Konflik Bersenjata dan Klaster Geografis")
+    st.caption(
+        "Sumber: UCDP GED v26.1, hanya kejadian dengan presisi lokasi sekitar 25 km atau lebih baik "
+        "(70,8% dari 417.968 kejadian). Kejadian digabung ke sel grid 0,1 derajat. "
+        "Klaster dihitung dengan DBSCAN (jarak haversine, eps 100 km, minimum 500 kejadian)."
+    )
+
+    if not (GEO_DIR / "geo_cells.csv").exists() or not (GEO_DIR / "geo_clusters.csv").exists():
+        st.warning("Data peta belum tersedia. Jalankan build_geo_data.py untuk membuat data/geo_cells.csv dan data/geo_clusters.csv.")
+    else:
+        geo_cells, geo_klaster = muat_data_geo()
+
+        f1, f2, f3 = st.columns([1.3, 1, 1])
+        with f1:
+            geo_periode = st.radio("Periode data", ["1989-2025", "2015-2025"], horizontal=True)
+        with f2:
+            geo_ukuran = st.selectbox("Ukuran titik", ["Jumlah kejadian", "Korban jiwa"])
+        with f3:
+            geo_noise = st.checkbox("Tampilkan noise", value=True)
+
+        kunci = "all" if geo_periode == "1989-2025" else "recent"
+        sel = geo_cells[geo_cells["period"] == kunci].copy()
+        ringkas = geo_klaster[geo_klaster["period"] == kunci]
+        kolom_ukuran = "events" if geo_ukuran == "Jumlah kejadian" else "deaths"
+        # Skala log agar satu wilayah dengan korban ekstrem tidak menenggelamkan wilayah lain
+        sel["ukuran_px"] = 3 + 25 * np.log1p(sel[kolom_ukuran]) / np.log1p(max(sel[kolom_ukuran].max(), 1))
+        sel["label"] = np.where(sel["cluster"] > 0, "Klaster " + sel["cluster"].astype(str), "Noise")
+
+        total_kejadian = int(sel["events"].sum())
+        dalam_klaster = int(sel.loc[sel["cluster"] > 0, "events"].sum())
+        persen_klaster = 100 * dalam_klaster / total_kejadian
+
+        k1, k2, k3, k4 = st.columns(4)
+        with k1:
+            st.markdown(kartu_kpi("Kejadian pada peta", f"{total_kejadian:,}", f"{len(sel):,} sel grid"), unsafe_allow_html=True)
+        with k2:
+            st.markdown(kartu_kpi("Jumlah klaster", f"{len(ringkas)}", "DBSCAN, tanpa jumlah klaster tetap"), unsafe_allow_html=True)
+        with k3:
+            st.markdown(kartu_kpi("Kejadian dalam klaster", f"{persen_klaster:.1f}%", f"{dalam_klaster:,} kejadian"), unsafe_allow_html=True)
+        with k4:
+            st.markdown(kartu_kpi("Kejadian noise", f"{100 - persen_klaster:.1f}%", f"{total_kejadian - dalam_klaster:,} kejadian"), unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        def jejak_sel(df, warna, nama, opasitas):
+            return go.Scattermap(
+                lat=df["lat"], lon=df["lon"], mode="markers", name=nama,
+                marker=dict(size=df["ukuran_px"], color=warna, opacity=opasitas),
+                customdata=df[["country", "label", "events", "deaths", "state_based", "non_state", "one_sided"]].to_numpy(),
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>%{customdata[1]}<br>"
+                    "Kejadian: %{customdata[2]:,}<br>Korban jiwa: %{customdata[3]:,}<br>"
+                    "State-based: %{customdata[4]:,} | Non-state: %{customdata[5]:,} | One-sided: %{customdata[6]:,}"
+                    "<extra></extra>"
+                ),
+            )
+
+        fig_peta = go.Figure()
+        if geo_noise:
+            noise_df = sel[sel["cluster"] < 0]
+            fig_peta.add_trace(jejak_sel(noise_df, "#64748b", "Noise", 0.45))
+        klaster_df = sel[sel["cluster"] > 0]
+        warna_klaster = [PALET_KLASTER[(int(k) - 1) % len(PALET_KLASTER)] for k in klaster_df["cluster"]]
+        fig_peta.add_trace(jejak_sel(klaster_df, warna_klaster, "Sel dalam klaster", 0.75))
+        fig_peta.add_trace(go.Scattermap(
+            lat=ringkas["center_lat"], lon=ringkas["center_lon"], mode="text", name="Nomor klaster",
+            text=ringkas["cluster"].astype(str), textfont=dict(size=13, color="#ffffff"), hoverinfo="skip"
+        ))
+        fig_peta.update_layout(
+            title="Distribusi Geografis Kejadian dan Klaster DBSCAN",
+            map=dict(style="carto-darkmatter", center=dict(lat=15, lon=30), zoom=1.1),
+            paper_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#e2e8f0"),
+            margin=dict(l=0, r=0, t=50, b=0),
+            height=560,
+            legend=dict(title="Legenda", bgcolor="rgba(15, 17, 26, 0.75)", x=0.01, y=0.99)
+        )
+        st.plotly_chart(fig_peta, width="stretch")
+        st.caption(
+            "Ukuran titik memakai skala logaritmik. Warna klaster dipakai berulang, jadi identifikasi klaster "
+            "dengan nomor pada peta dan tabel di bawah. Klaster menunjukkan kedekatan geografis kejadian, "
+            "bukan kesamaan konflik: wilayah yang bersebelahan dapat menjadi satu klaster."
+        )
+
+        st.markdown("#### Ringkasan Klaster")
+        tabel_klaster = pd.DataFrame({
+            "Klaster": ringkas["cluster"],
+            "Sel Grid": ringkas["cells"],
+            "Kejadian": ringkas["events"],
+            "Korban Jiwa": ringkas["deaths"],
+            "Pusat (lintang, bujur)": ringkas["center_lat"].round(1).astype(str) + ", " + ringkas["center_lon"].round(1).astype(str),
+            "Radius Maksimum (km)": ringkas["max_radius_km"],
+            "Negara Utama": ringkas["top_countries"],
+        })
+        st.dataframe(tabel_klaster, width="stretch", hide_index=True, height=320)
+
+        with st.expander("Dasar pemilihan metode klastering"):
+            st.markdown(
+                "DBSCAN dibandingkan dengan K-Means pada data yang sama (periode 1989-2025, sel grid 0,1 derajat, "
+                "jarak lingkaran besar). Skrip pengujian: `geo_clustering_eval.py`."
+            )
+            st.dataframe(pd.DataFrame({
+                "Metode": ["DBSCAN", "K-Means", "K-Means"],
+                "Parameter": ["eps 100 km, min 500 kejadian", "k = 20", "k = 40"],
+                "Klaster": [43, 20, 40],
+                "Kejadian Terklaster (%)": [83.6, 100.0, 100.0],
+                "Klaster Terbesar (%)": [39.4, 19.1, 14.0],
+                "Kekompakan (km)": [192.6, 355.7, 209.8],
+                "Silhouette": [0.674, 0.528, 0.499],
+            }), width="stretch", hide_index=True)
+            st.caption(
+                "Skor DBSCAN dihitung tanpa kejadian noise (16,4%), sedangkan K-Means memasukkan semua kejadian, "
+                "sehingga keduanya tidak sepenuhnya sebanding. Pada K-Means k = 40, klaster wilayah Balkan memiliki "
+                "radius 2.150 km karena kejadian terpencil ikut terseret, sedangkan klaster DBSCAN terbesar "
+                "(Suriah, Israel, Irak) berradius 837 km."
+            )
