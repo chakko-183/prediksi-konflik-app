@@ -1,0 +1,25 @@
+{
+  "date_utc": "2026-12-02T11:09:46+00:00",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "logical_cpus": 2,
+  "ram_gb": 13.6,
+  "python": "3.13.18",
+  "pandas": "2.2.3",
+  "numpy": "2.4.6",
+  "pyspark": "4.0.5",
+  "java": "openjdk version \"17.0.21.1\" 2026-11-17",
+  "scales": [
+    1,
+    5,
+    10
+  ],
+  "repeats": 3,
+  "warmup_runs": 1,
+  "spark": {
+    "master": "local[*]",
+    "driver_memory": "2g",
+    "shuffle_partitions": 8,
+    "ui_enabled": false
+  }
+}
