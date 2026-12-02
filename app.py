@@ -1,5 +1,6 @@
 import streamlit as st
 import joblib
+import json
 from pathlib import Path
 import pandas as pd
 import numpy as np
@@ -254,7 +255,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-tab_peta, tab_prediksi, tab_skenario = st.tabs(["Peta Konflik", "Prediksi", "Analisis Skenario"])
+tab_peta, tab_prediksi, tab_skenario, tab_benchmark = st.tabs(["Peta Konflik", "Prediksi", "Analisis Skenario", "Benchmark"])
 
 with tab_prediksi:
     # --- BARIS 1: 4 KARTU KPI ---
@@ -675,4 +676,212 @@ with tab_peta:
                 "sehingga keduanya tidak sepenuhnya sebanding. Pada K-Means k = 40, klaster wilayah Balkan memiliki "
                 "radius 2.150 km karena kejadian terpencil ikut terseret, sedangkan klaster DBSCAN terbesar "
                 "(Suriah, Israel, Irak) berradius 837 km."
+            )
+
+
+# ==========================================
+# 8. BENCHMARK PANDAS VS APACHE SPARK
+# ==========================================
+BENCH_DIR = GEO_DIR
+NAMA_OPERASI = {
+    "load": "Baca CSV",
+    "agg_country_year": "Agregasi negara-region-tahun",
+    "agg_grid": "Agregasi sel grid 0,1 derajat",
+    "lag_join": "Fitur lag t-1 (self-join)",
+}
+NAMA_MESIN = {"pandas": "Pandas", "spark": "Apache Spark"}
+WARNA_MESIN = {"Pandas": "#38bdf8", "Apache Spark": "#f97316"}
+
+
+@st.cache_data
+def muat_benchmark():
+    hasil = pd.read_csv(BENCH_DIR / "benchmark_results.csv")
+    lingkungan = json.loads((BENCH_DIR / "benchmark_env.json").read_text())
+    return hasil, lingkungan
+
+
+def gaya_grafik(fig, tinggi=380):
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(30, 41, 59, 0.35)",
+        font=dict(color="#e2e8f0"),
+        margin=dict(l=20, r=20, t=50, b=20),
+        height=tinggi,
+        legend_title_text="Mesin"
+    )
+    fig.update_xaxes(gridcolor="rgba(255,255,255,0.07)")
+    fig.update_yaxes(gridcolor="rgba(255,255,255,0.07)")
+    return fig
+
+
+with tab_benchmark:
+    st.markdown("#### Benchmark Pemrosesan Data: Pandas vs Apache Spark")
+    st.caption(
+        "Empat operasi yang sama dijalankan di Pandas dan Apache Spark pada data UCDP GED (417.968 kejadian, "
+        "diperbesar dengan mengulang baris). Data berada di memori sebelum tiap operasi diukur, dan nilai yang "
+        "ditampilkan adalah median dari tiga kali pengukuran setelah satu kali pemanasan."
+    )
+
+    if not (BENCH_DIR / "benchmark_results.csv").exists() or not (BENCH_DIR / "benchmark_env.json").exists():
+        st.warning("Hasil benchmark belum tersedia. Jalankan benchmark_spark.py untuk membuat data/benchmark_results.csv dan data/benchmark_env.json.")
+    else:
+        bench, env = muat_benchmark()
+        ops = bench[bench["operation"] != "startup"].copy()
+        ops["Mesin"] = ops["engine"].map(NAMA_MESIN)
+        ops["Operasi"] = ops["operation"].map(NAMA_OPERASI)
+        ops["Baris input (juta)"] = ops["input_rows"] / 1e6
+
+        skala_urut = sorted(int(x) for x in ops["scale"].unique())
+        skala_min, skala_maks = skala_urut[0], skala_urut[-1]
+        baris_per_skala = ops.groupby("scale")["input_rows"].first()
+        waktu = ops.pivot_table(index=["scale", "operation"], columns="engine", values="median_s")
+        memori = ops.groupby(["engine", "scale"])["peak_rss_mb"].first()
+        startup_spark = bench.loc[bench["operation"] == "startup", "median_s"].median()
+        total_maks = waktu.xs(skala_maks, level="scale").sum()
+        pasangan = ops[ops["engine"] == "pandas"]
+        jumlah_cocok = int((pasangan["output_match"].astype(str) == "True").sum())
+
+        b1, b2, b3, b4 = st.columns(4)
+        with b1:
+            st.markdown(kartu_kpi("Konsistensi output", f"{jumlah_cocok} dari {len(pasangan)}",
+                                  "operasi menghasilkan angka yang sama di kedua mesin"), unsafe_allow_html=True)
+        with b2:
+            st.markdown(kartu_kpi(f"Total waktu, skala {skala_maks}x",
+                                  f"{total_maks['pandas']:.1f} s vs {total_maks['spark']:.1f} s",
+                                  "Pandas vs Spark, jumlah median empat operasi"), unsafe_allow_html=True)
+        with b3:
+            st.markdown(kartu_kpi("Startup Spark", f"{startup_spark:.1f} s",
+                                  "waktu membuat sesi Spark, belum termasuk operasi"), unsafe_allow_html=True)
+        with b4:
+            st.markdown(kartu_kpi(f"Puncak memori, skala {skala_maks}x",
+                                  f"{memori[('pandas', skala_maks)]:,.0f} vs {memori[('spark', skala_maks)]:,.0f} MB",
+                                  "Pandas vs Spark (Spark termasuk JVM)"), unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        g1, g2 = st.columns(2)
+        with g1:
+            skala_pilih = st.radio(
+                "Skala data", skala_urut, horizontal=True,
+                format_func=lambda sk: f"{sk}x ({int(baris_per_skala[sk]):,} baris)"
+            )
+            data_skala = ops[ops["scale"] == skala_pilih]
+            fig_waktu = px.bar(
+                data_skala, x="Operasi", y="median_s", color="Mesin", barmode="group",
+                color_discrete_map=WARNA_MESIN, log_y=True,
+                text=data_skala["median_s"].apply(lambda v: f"{v:.3f}"),
+                category_orders={"Operasi": list(NAMA_OPERASI.values())},
+                labels={"median_s": "Waktu median (detik, skala log)"}
+            )
+            fig_waktu.update_traces(textposition="outside")
+            fig_waktu.update_layout(title=f"Waktu Eksekusi per Operasi, Skala {skala_pilih}x")
+            st.plotly_chart(gaya_grafik(fig_waktu), width="stretch")
+        with g2:
+            op_pilih = st.selectbox("Operasi", list(NAMA_OPERASI), format_func=lambda k: NAMA_OPERASI[k])
+            data_op = ops[ops["operation"] == op_pilih].sort_values("scale")
+            fig_skala = px.line(
+                data_op, x="Baris input (juta)", y="median_s", color="Mesin", markers=True,
+                color_discrete_map=WARNA_MESIN, log_y=True,
+                labels={"median_s": "Waktu median (detik, skala log)"}
+            )
+            fig_skala.update_layout(title=f"Pertumbuhan Waktu terhadap Ukuran Data: {NAMA_OPERASI[op_pilih]}")
+            st.plotly_chart(gaya_grafik(fig_skala), width="stretch")
+            w_awal = data_op[data_op["scale"] == skala_min].set_index("Mesin")["median_s"]
+            w_akhir = data_op[data_op["scale"] == skala_maks].set_index("Mesin")["median_s"]
+            st.caption(
+                f"Data membesar {skala_maks // skala_min}x. Waktu Pandas naik {w_akhir['Pandas'] / w_awal['Pandas']:.1f}x, "
+                f"waktu Spark naik {w_akhir['Apache Spark'] / w_awal['Apache Spark']:.1f}x."
+            )
+
+        fig_memori = px.bar(
+            ops.drop_duplicates(["engine", "scale"]).assign(Skala=lambda d: d["scale"].astype(str) + "x"),
+            x="Skala", y="peak_rss_mb", color="Mesin", barmode="group", color_discrete_map=WARNA_MESIN,
+            text=ops.drop_duplicates(["engine", "scale"])["peak_rss_mb"].apply(lambda v: f"{v:,.0f}"),
+            labels={"peak_rss_mb": "Puncak memori (MB)"}
+        )
+        fig_memori.update_traces(textposition="outside")
+        fig_memori.update_layout(title="Puncak Penggunaan Memori Proses (termasuk JVM untuk Spark)")
+        st.plotly_chart(gaya_grafik(fig_memori, 340), width="stretch")
+
+        st.markdown("#### Rincian Hasil")
+        tabel_waktu = waktu.reset_index()
+        tabel_waktu["operation"] = pd.Categorical(tabel_waktu["operation"], categories=list(NAMA_OPERASI), ordered=True)
+        tabel_waktu = tabel_waktu.sort_values(["scale", "operation"])
+        st.dataframe(pd.DataFrame({
+            "Skala": tabel_waktu["scale"].astype(str) + "x",
+            "Operasi": tabel_waktu["operation"].map(NAMA_OPERASI),
+            "Pandas (detik)": tabel_waktu["pandas"].round(3),
+            "Spark (detik)": tabel_waktu["spark"].round(3),
+            "Spark / Pandas": (tabel_waktu["spark"] / tabel_waktu["pandas"]).round(1).astype(str) + "x",
+        }), width="stretch", hide_index=True)
+
+        # Temuan dihitung dari data hasil benchmark agar angkanya selalu sama dengan tabel
+        agregasi = ["agg_country_year", "agg_grid"]
+        rasio_awal = sum(waktu.loc[(skala_min, op), "spark"] / waktu.loc[(skala_min, op), "pandas"] for op in agregasi) / 2
+        rasio_akhir = sum(waktu.loc[(skala_maks, op), "spark"] / waktu.loc[(skala_maks, op), "pandas"] for op in agregasi) / 2
+        s_a, s_b = skala_urut[-2], skala_urut[-1]
+        juta_baris = (baris_per_skala[s_b] - baris_per_skala[s_a]) / 1e6
+
+        def tambahan_per_juta(mesin):
+            return sum(waktu.loc[(s_b, op), mesin] - waktu.loc[(s_a, op), mesin] for op in agregasi) / 2 / juta_baris
+
+        k_pandas, k_spark = tambahan_per_juta("pandas"), tambahan_per_juta("spark")
+        lag_spark = waktu.xs("lag_join", level="operation")["spark"]
+        lag_pandas = waktu.xs("lag_join", level="operation")["pandas"]
+        spark_selalu_lambat = bool((waktu["spark"] > waktu["pandas"]).all())
+
+        temuan = [
+            ("Spark lebih lambat daripada Pandas pada semua operasi dan skala yang diuji."
+             if spark_selalu_lambat else
+             "Spark lebih cepat pada sebagian operasi; lihat tabel rincian."),
+            f"Pada dua operasi agregasi, selisihnya menyempit dari rata-rata {rasio_awal:.1f}x (skala {skala_min}x) "
+            f"menjadi {rasio_akhir:.1f}x (skala {skala_maks}x), sejalan dengan biaya tetap Spark yang terbagi ke data lebih besar.",
+            f"Antara skala {s_a}x dan {s_b}x, tambahan waktu agregasi per satu juta baris adalah {k_pandas:.2f} detik di Pandas "
+            f"dan {k_spark:.2f} detik di Spark. "
+            + ("Spark masih menambah waktu lebih besar per baris, jadi tidak ada tanda Spark akan menyusul pada rentang ini."
+               if k_spark > k_pandas else
+               "Spark menambah waktu lebih kecil per baris, sehingga selisih dapat terus menyempit pada data lebih besar (belum diuji)."),
+            f"Waktu fitur lag t-1 di Spark nyaris konstan ({lag_spark.min():.2f} sampai {lag_spark.max():.2f} detik) dan di Pandas "
+            f"di bawah {lag_pandas.max():.2f} detik. Inputnya tabel agregat yang tidak ikut membesar, jadi angka ini menggambarkan "
+            "overhead per pekerjaan Spark, bukan skalabilitas.",
+            f"Memori Pandas tumbuh dari {memori[('pandas', skala_min)]:,.0f} MB ke {memori[('pandas', skala_maks)]:,.0f} MB, "
+            f"sedangkan Spark relatif datar di kisaran {memori['spark'].min():,.0f} sampai {memori['spark'].max():,.0f} MB "
+            "(dominan JVM).",
+        ]
+        st.markdown("#### Temuan")
+        st.markdown("\n".join(f"- {t}" for t in temuan))
+
+        with st.expander("Spesifikasi dan konfigurasi pengujian"):
+            st.dataframe(pd.DataFrame({
+                "Item": ["Lingkungan", "Prosesor", "CPU logis", "RAM", "Python", "Pandas", "PySpark", "Java",
+                         "Konfigurasi Spark", "Pengukuran", "Tanggal (UTC)"],
+                "Nilai": [
+                    "Google Colab (satu sesi untuk seluruh pengujian)", env["cpu"], str(env["logical_cpus"]),
+                    f"{env['ram_gb']} GB", env["python"], env["pandas"], env["pyspark"], env["java"],
+                    f"{env['spark']['master']}, memori driver {env['spark']['driver_memory']}, "
+                    f"{env['spark']['shuffle_partitions']} partisi shuffle, UI dimatikan",
+                    f"{env['repeats']} kali ukur per operasi setelah {env['warmup_runs']} kali pemanasan, nilai median",
+                    env["date_utc"],
+                ],
+            }), width="stretch", hide_index=True)
+
+        with st.expander("Batasan dan cara mereproduksi"):
+            st.markdown(
+                "- Skala 5x dan 10x dibuat dengan mengulang baris data, jadi data masukan membesar tetapi jumlah grup hasil tetap sama.\n"
+                "- Seluruh pengujian berjalan dalam satu sesi Colab dengan 2 CPU logis. Spark dijalankan dalam mode lokal pada satu mesin, "
+                "bukan pada klaster, sehingga hasilnya tidak menggambarkan kinerja Spark pada data yang jauh lebih besar dari memori satu mesin.\n"
+                "- Tiga kali pengukuran per operasi cukup untuk membandingkan orde besar, tetapi operasi di bawah 0,02 detik dekat dengan "
+                "batas ketelitian pengukuran.\n"
+                "- Versi Pandas di Colab berbeda dari versi pada aplikasi ini, dan hasil di laptop lokal dapat berbeda.\n"
+                "- Memori adalah puncak resident memory proses beserta anak prosesnya, sehingga angka Spark mencakup JVM.\n"
+                "- Konsistensi output diperiksa dengan membandingkan jumlah baris dan total kejadian, korban, serta penimbang koordinat "
+                "antara kedua mesin."
+            )
+            st.code(
+                "python benchmark_spark.py --data ged_slim.csv --scales 1 5 10 --repeats 3 --out data",
+                language="bash"
+            )
+            st.caption(
+                "ged_slim.csv berisi kolom year, country, region, latitude, longitude, where_prec, dan best "
+                "dari GEDEvent_v26_1.csv. Spark membutuhkan Java 17 atau 21."
             )
