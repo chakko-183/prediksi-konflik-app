@@ -509,10 +509,7 @@ with tab_skenario:
         category_orders={"Skenario": list(df_skenario["Skenario"]), "Risiko": urutan_risiko},
         labels={"Estimasi": "Estimasi korban jiwa (jiwa)", "Risiko": "Klasifikasi risiko"},
     )
-    fig_skenario.add_hline(
-        y=df_skenario.loc[0, "Estimasi"], line_dash="dash", line_color="#94a3b8",
-        annotation_text="Baseline", annotation_position="top left"
-    )
+    fig_skenario.add_hline(y=df_skenario.loc[0, "Estimasi"], line_dash="dash", line_color="#94a3b8")
     fig_skenario.update_traces(textposition="outside")
     fig_skenario.update_layout(
         title="Estimasi Korban Jiwa per Skenario",
@@ -525,6 +522,7 @@ with tab_skenario:
         height=400
     )
     st.plotly_chart(fig_skenario, width="stretch")
+    st.caption("Garis putus-putus menunjukkan estimasi baseline.")
 
     if (df_skenario["Selisih"].iloc[1:] < 0).any():
         st.warning(
@@ -627,7 +625,8 @@ with tab_peta:
         fig_peta.add_trace(jejak_sel(klaster_df, warna_klaster, "Sel dalam klaster", 0.75))
         fig_peta.add_trace(go.Scattermap(
             lat=ringkas["center_lat"], lon=ringkas["center_lon"], mode="text", name="Nomor klaster",
-            text=ringkas["cluster"].astype(str), textfont=dict(size=13, color="#ffffff"), hoverinfo="skip"
+            text=ringkas["cluster"].astype(str), textfont=dict(size=13, color="#ffffff"), hoverinfo="skip",
+            showlegend=False
         ))
         fig_peta.update_layout(
             title="Distribusi Geografis Kejadian dan Klaster DBSCAN",
@@ -691,6 +690,14 @@ NAMA_OPERASI = {
 }
 NAMA_MESIN = {"pandas": "Pandas", "spark": "Apache Spark"}
 WARNA_MESIN = {"Pandas": "#38bdf8", "Apache Spark": "#f97316"}
+NAMA_OPERASI_GRAFIK = {
+    "load": "Baca CSV",
+    "agg_country_year": "Agregasi<br>negara-region-tahun",
+    "agg_grid": "Agregasi<br>sel grid 0,1 derajat",
+    "lag_join": "Fitur lag t-1<br>(self-join)",
+}
+TICK_LOG = [0.001, 0.01, 0.1, 1, 10, 100]
+TEKS_TICK_LOG = ["0.001", "0.01", "0.1", "1", "10", "100"]
 
 
 @st.cache_data
@@ -729,6 +736,7 @@ with tab_benchmark:
         ops = bench[bench["operation"] != "startup"].copy()
         ops["Mesin"] = ops["engine"].map(NAMA_MESIN)
         ops["Operasi"] = ops["operation"].map(NAMA_OPERASI)
+        ops["Operasi (grafik)"] = ops["operation"].map(NAMA_OPERASI_GRAFIK)
         ops["Baris input (juta)"] = ops["input_rows"] / 1e6
 
         skala_urut = sorted(int(x) for x in ops["scale"].unique())
@@ -767,14 +775,16 @@ with tab_benchmark:
             )
             data_skala = ops[ops["scale"] == skala_pilih]
             fig_waktu = px.bar(
-                data_skala, x="Operasi", y="median_s", color="Mesin", barmode="group",
+                data_skala, x="Operasi (grafik)", y="median_s", color="Mesin", barmode="group",
                 color_discrete_map=WARNA_MESIN, log_y=True,
                 text=data_skala["median_s"].apply(lambda v: f"{v:.3f}"),
-                category_orders={"Operasi": list(NAMA_OPERASI.values())},
+                category_orders={"Operasi (grafik)": list(NAMA_OPERASI_GRAFIK.values())},
                 labels={"median_s": "Waktu median (detik, skala log)"}
             )
             fig_waktu.update_traces(textposition="outside")
             fig_waktu.update_layout(title=f"Waktu Eksekusi per Operasi, Skala {skala_pilih}x")
+            fig_waktu.update_yaxes(tickvals=TICK_LOG, ticktext=TEKS_TICK_LOG)
+            fig_waktu.update_xaxes(tickangle=0, title_text="Operasi")
             st.plotly_chart(gaya_grafik(fig_waktu), width="stretch")
         with g2:
             op_pilih = st.selectbox("Operasi", list(NAMA_OPERASI), format_func=lambda k: NAMA_OPERASI[k])
@@ -785,6 +795,11 @@ with tab_benchmark:
                 labels={"median_s": "Waktu median (detik, skala log)"}
             )
             fig_skala.update_layout(title=f"Pertumbuhan Waktu terhadap Ukuran Data: {NAMA_OPERASI[op_pilih]}")
+            fig_skala.update_yaxes(tickvals=TICK_LOG, ticktext=TEKS_TICK_LOG)
+            fig_skala.update_xaxes(
+                tickvals=[baris_per_skala[sk] / 1e6 for sk in skala_urut],
+                ticktext=[f"{baris_per_skala[sk] / 1e6:.1f} jt ({sk}x)" for sk in skala_urut]
+            )
             st.plotly_chart(gaya_grafik(fig_skala), width="stretch")
             w_awal = data_op[data_op["scale"] == skala_min].set_index("Mesin")["median_s"]
             w_akhir = data_op[data_op["scale"] == skala_maks].set_index("Mesin")["median_s"]
