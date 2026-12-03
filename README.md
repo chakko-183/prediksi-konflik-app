@@ -2,6 +2,8 @@
 
 A Streamlit decision-support dashboard that maps armed-conflict clusters, estimates conflict-related deaths for a country-year, compares input scenarios, and benchmarks Pandas against Apache Spark.
 
+↗ [Live Demo](https://global-conflict-risk.streamlit.app/) · [Source Code](https://github.com/haninhammoud01/prediksi-konflik-app)
+
 ```
 > Course       : Big Data Analysis
 > Program      : Informatics Engineering
