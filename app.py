@@ -491,10 +491,17 @@ with tab_skenario:
         "Perubahan Parameter": df_skenario["Perubahan"],
         "Estimasi Korban (jiwa)": df_skenario["Estimasi"].round(0).astype(int),
         "Klasifikasi Risiko": df_skenario["Risiko"],
-        "Selisih vs Baseline (jiwa)": df_skenario["Selisih"].apply(lambda v: f"{v:+,.0f}"),
-        "Perubahan vs Baseline (%)": df_skenario["Perubahan (%)"].apply(lambda v: f"{v:+.1f}%"),
+        "Selisih vs Baseline (jiwa)": df_skenario["Selisih"].round(0).astype(int),
+        "Perubahan vs Baseline (%)": df_skenario["Perubahan (%)"].round(1),
     })
-    st.dataframe(tabel, width="stretch", hide_index=True)
+    st.dataframe(
+        tabel, width="stretch", hide_index=True,
+        column_config={
+            "Estimasi Korban (jiwa)": st.column_config.NumberColumn(format="localized"),
+            "Selisih vs Baseline (jiwa)": st.column_config.NumberColumn(format="%+d"),
+            "Perubahan vs Baseline (%)": st.column_config.NumberColumn(format="%+.1f%%"),
+        }
+    )
 
     peta_warna = {label.split(" (")[0]: warna for _, label, warna in RISK_TIERS}
     urutan_risiko = [label.split(" (")[0] for _, label, _ in RISK_TIERS][::-1]
@@ -654,7 +661,16 @@ with tab_peta:
             "Radius Maksimum (km)": ringkas["max_radius_km"],
             "Negara Utama": ringkas["top_countries"],
         })
-        st.dataframe(tabel_klaster, width="stretch", hide_index=True, height=320)
+        st.dataframe(
+            tabel_klaster, width="stretch", hide_index=True, height=320,
+            column_config={
+                "Klaster": st.column_config.NumberColumn(format="%d"),
+                "Sel Grid": st.column_config.NumberColumn(format="localized"),
+                "Kejadian": st.column_config.NumberColumn(format="localized"),
+                "Korban Jiwa": st.column_config.NumberColumn(format="localized"),
+                "Radius Maksimum (km)": st.column_config.NumberColumn(format="localized"),
+            }
+        )
 
         with st.expander("Dasar pemilihan metode klastering"):
             st.markdown(
@@ -669,7 +685,13 @@ with tab_peta:
                 "Klaster Terbesar (%)": [39.4, 19.1, 14.0],
                 "Kekompakan (km)": [192.6, 355.7, 209.8],
                 "Silhouette": [0.674, 0.528, 0.499],
-            }), width="stretch", hide_index=True)
+            }), width="stretch", hide_index=True, column_config={
+                "Klaster": st.column_config.NumberColumn(format="%d"),
+                "Kejadian Terklaster (%)": st.column_config.NumberColumn(format="%.1f"),
+                "Klaster Terbesar (%)": st.column_config.NumberColumn(format="%.1f"),
+                "Kekompakan (km)": st.column_config.NumberColumn(format="%.1f"),
+                "Silhouette": st.column_config.NumberColumn(format="%.3f"),
+            })
             st.caption(
                 "Skor DBSCAN dihitung tanpa kejadian noise (16,4%), sedangkan K-Means memasukkan semua kejadian, "
                 "sehingga keduanya tidak sepenuhnya sebanding. Pada K-Means k = 40, klaster wilayah Balkan memiliki "
@@ -827,8 +849,12 @@ with tab_benchmark:
             "Operasi": tabel_waktu["operation"].map(NAMA_OPERASI),
             "Pandas (detik)": tabel_waktu["pandas"].round(3),
             "Spark (detik)": tabel_waktu["spark"].round(3),
-            "Spark / Pandas": (tabel_waktu["spark"] / tabel_waktu["pandas"]).round(1).astype(str) + "x",
-        }), width="stretch", hide_index=True)
+            "Spark / Pandas": (tabel_waktu["spark"] / tabel_waktu["pandas"]).round(1),
+        }), width="stretch", hide_index=True, column_config={
+            "Pandas (detik)": st.column_config.NumberColumn(format="%.3f"),
+            "Spark (detik)": st.column_config.NumberColumn(format="%.3f"),
+            "Spark / Pandas": st.column_config.NumberColumn(format="%.1fx"),
+        })
 
         # Temuan dihitung dari data hasil benchmark agar angkanya selalu sama dengan tabel
         agregasi = ["agg_country_year", "agg_grid"]
