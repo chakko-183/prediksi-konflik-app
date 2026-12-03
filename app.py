@@ -82,23 +82,6 @@ st.markdown("""
     .kpi-delta-up { color: #f87171; font-size: 0.85rem; margin-top: 4px; }
     .kpi-delta-down { color: #34d399; font-size: 0.85rem; margin-top: 4px; }
     .kpi-delta-neutral { color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }
-
-    /* Tombol Utama */
-    .stButton > button {
-        width: 100%;
-        background: linear-gradient(90deg, #dc2626 0%, #ea580c 100%);
-        color: white;
-        font-weight: 600;
-        border: none;
-        border-radius: 10px;
-        padding: 0.65rem 1rem;
-        box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
-        transition: all 0.2s ease;
-    }
-    .stButton > button:hover {
-        box-shadow: 0 6px 20px rgba(234, 88, 12, 0.55);
-        transform: translateY(-1px);
-    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -117,7 +100,7 @@ model, features = load_model()
 # ==========================================
 with st.sidebar:
     st.markdown("### Parameter Simulasi Negara")
-    st.caption("Berlaku untuk tab Prediksi dan Analisis Skenario. Indikator ekonomi diisi untuk tahun target (t). Riwayat konflik diisi dari tahun sebelumnya (t-1).")
+    st.caption("Berlaku untuk tab Prediksi dan Analisis Skenario, dan hasilnya diperbarui otomatis saat input berubah. Indikator ekonomi diisi untuk tahun target (t). Riwayat konflik diisi dari tahun sebelumnya (t-1).")
     
     # Preset Skenario Lengkap (Rendah, Waspada, Tinggi, Kritis)
     skenario = st.selectbox(
@@ -156,8 +139,6 @@ with st.sidebar:
     prev_deaths = st.number_input("Korban Jiwa Tahun Lalu (jiwa)", min_value=0, max_value=500000, value=def_deaths, step=10)
     prev_events = st.number_input("Jumlah Insiden Tahun Lalu (kejadian)", min_value=0, max_value=50000, value=def_events, step=5)
 
-    st.markdown("<br>", unsafe_allow_html=True)
-    hitung_btn = st.button("Jalankan Simulasi Prediksi", icon=":material/play_arrow:")
 
 # ==========================================
 # 4. KALKULASI PREDIKSI (DENGAN INVERSE LOG)
@@ -233,6 +214,18 @@ def hitung_skenario(basis, delta_inflasi, delta_pengangguran, pengali_korban, pe
     return hasil
 
 
+@st.cache_data
+def rentang_data_latih():
+    """Min-maks indikator ekonomi pada data latih (tahun < 2020); None jika berkas data tidak ada."""
+    jalur = Path(__file__).parent / "data" / "dataset_gabungan_ucdp_wb.csv"
+    if not jalur.exists():
+        return None
+    latih = pd.read_csv(jalur)
+    latih = latih[latih["year"] < 2020]
+    return {k: (float(latih[k].min()), float(latih[k].max()))
+            for k in ["gdp_per_capita", "unemployment_rate", "inflation_rate"]}
+
+
 df_input = bangun_vektor(gdp, unemp, inflation, prev_deaths, prev_events, region)
 prediksi_korban = prediksi_jiwa(df_input)
 
@@ -258,6 +251,22 @@ st.markdown("""
 tab_peta, tab_prediksi, tab_skenario, tab_benchmark = st.tabs(["Peta Konflik", "Prediksi", "Analisis Skenario", "Benchmark"])
 
 with tab_prediksi:
+    rentang = rentang_data_latih()
+    di_luar_rentang = []
+    if rentang:
+        for nama, nilai, kunci in [("GDP per capita", gdp, "gdp_per_capita"),
+                                   ("Pengangguran", unemp, "unemployment_rate"),
+                                   ("Inflasi", inflation, "inflation_rate")]:
+            batas_bawah, batas_atas = rentang[kunci]
+            if nilai < batas_bawah or nilai > batas_atas:
+                di_luar_rentang.append(f"{nama} {nilai:,.1f} (rentang data latih {batas_bawah:,.1f} sampai {batas_atas:,.1f})")
+    if di_luar_rentang:
+        st.warning(
+            "Input berikut berada di luar rentang data latih: " + "; ".join(di_luar_rentang) + ". "
+            "Random Forest tidak mengekstrapolasi, sehingga nilai di luar rentang diperlakukan seperti nilai batas "
+            "terdekat dan estimasinya kurang dapat diandalkan."
+        )
+
     # --- BARIS 1: 4 KARTU KPI ---
     col1, col2, col3, col4 = st.columns(4)
 
