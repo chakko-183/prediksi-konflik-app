@@ -1,0 +1,73 @@
+period,cluster,cells,events,deaths,center_lat,center_lon,max_radius_km,top_countries
+all,1,1952,97533,428754,34.49,37.38,837,Syria; Israel; Iraq
+all,2,1232,30261,156352,48.44,36.93,562,Ukraine; Russia (Soviet Union)
+all,3,2504,30258,202522,34.02,69.64,814,Afghanistan; India; Pakistan
+all,4,1027,12555,805305,-1.17,29.5,542,DR Congo (Zaire); Burundi; Rwanda
+all,5,300,9975,67330,44.34,17.93,326,Bosnia-Herzegovina; Serbia (Yugoslavia); Croatia
+all,6,600,8585,15936,19.74,-100.97,565,Mexico
+all,7,1172,6283,17633,5.36,-74.9,528,Colombia; Venezuela
+all,8,509,4446,40044,11.84,13.41,296,Nigeria; Cameroon; Niger
+all,9,483,3977,41602,14.69,44.37,347,Yemen (North Yemen); Saudi Arabia; Ethiopia
+all,10,109,3544,30360,2.15,45.26,203,Somalia
+all,11,20,3502,8553,32.49,-116.98,157,Mexico; United States of America
+all,12,9,2626,10693,31.69,-106.49,121,Mexico
+all,13,225,2554,14613,43.19,45.88,247,Russia (Soviet Union); Georgia
+all,14,189,2554,40677,8.92,80.64,254,Sri Lanka
+all,15,76,1835,2308,24.82,-107.41,191,Mexico
+all,16,122,1755,2463,-29.69,30.77,199,South Africa
+all,17,225,1732,7435,36.59,3.38,234,Algeria
+all,18,454,1587,3563,18.86,81.11,211,India
+all,19,225,1465,3194,10.39,-74.61,225,Colombia
+all,20,318,1409,22792,8.26,-11.63,229,Sierra Leone; Liberia; Guinea
+all,21,311,1399,2997,22.07,95.41,211,Myanmar (Burma)
+all,22,160,1396,81219,13.29,24.95,242,Sudan
+all,23,353,1317,11464,13.96,-1.32,200,Burkina Faso; Mali; Niger
+all,24,298,1208,6167,7.3,124.78,195,Philippines
+all,25,190,1127,5734,-11.78,40.12,196,Mozambique; Tanzania
+all,26,168,974,3580,6.1,10.14,186,Cameroon; Nigeria
+all,27,50,961,2566,-3.78,-38.65,183,Brazil
+all,28,2,905,1289,-3.1,-60.0,30,Brazil
+all,29,49,822,821,10.41,-67.03,181,Venezuela
+all,30,80,690,1051,6.5,101.45,133,Thailand
+all,31,54,690,1767,-26.33,27.97,172,South Africa
+all,32,18,678,718,-10.04,-67.89,164,Brazil; Bolivia
+all,33,21,671,854,-12.91,-38.54,154,Brazil
+all,34,75,654,717,-5.36,-37.36,179,Brazil
+all,35,22,648,986,-1.42,-80.36,115,Ecuador
+all,36,156,631,9584,3.09,32.53,151,Uganda; Sudan; South Sudan
+all,37,53,627,3173,6.33,121.56,127,Philippines
+all,38,5,621,685,-9.38,-40.54,112,Brazil
+all,39,43,612,4456,-0.04,42.46,144,Somalia
+all,40,34,585,622,-5.02,-42.77,171,Brazil
+all,41,40,557,1764,25.73,-100.2,145,Mexico
+all,42,56,544,5825,15.39,32.63,152,Sudan; Zambia
+all,43,36,524,5167,18.63,-72.35,148,Haiti
+recent,1,1374,48178,225530,34.43,37.26,794,Syria; Israel; Iraq
+recent,2,1177,29064,152893,48.45,36.87,559,Ukraine; Russia (Soviet Union)
+recent,3,1438,10924,69726,34.29,68.39,623,Afghanistan; Pakistan
+recent,4,526,7998,13884,19.81,-100.98,558,Mexico
+recent,5,698,6599,32612,-0.3,29.5,519,DR Congo (Zaire); Burundi; Rwanda
+recent,6,473,3636,27163,11.9,13.45,290,Nigeria; Cameroon; Niger
+recent,7,19,3367,7752,32.49,-116.98,157,Mexico; United States of America
+recent,8,339,2424,24655,14.34,44.38,292,Yemen (North Yemen)
+recent,9,5,1849,3769,31.7,-106.49,43,Mexico
+recent,10,102,1711,10334,2.16,45.21,203,Somalia
+recent,11,65,1700,1974,24.81,-107.41,189,Mexico
+recent,12,307,1385,2870,22.08,95.41,211,Myanmar (Burma)
+recent,13,199,1375,2872,33.81,74.63,195,India; Pakistan
+recent,14,353,1315,11429,13.96,-1.32,201,Burkina Faso; Mali; Niger
+recent,15,187,1121,5678,-11.77,40.12,196,Mozambique; Tanzania
+recent,16,50,961,2566,-3.78,-38.65,183,Brazil
+recent,17,86,927,71150,13.48,25.02,192,Sudan
+recent,18,152,927,2879,6.04,10.15,182,Cameroon; Nigeria
+recent,19,2,905,1289,-3.1,-60.0,30,Brazil
+recent,20,244,758,1561,18.77,81.14,155,India
+recent,21,18,678,718,-10.04,-67.89,164,Brazil; Bolivia
+recent,22,21,670,852,-12.91,-38.54,154,Brazil
+recent,23,75,654,717,-5.36,-37.36,179,Brazil
+recent,24,22,648,986,-1.42,-80.36,115,Ecuador
+recent,25,5,621,685,-9.38,-40.54,112,Brazil
+recent,26,34,585,622,-5.02,-42.77,171,Brazil
+recent,27,52,513,5112,15.38,32.64,151,Sudan
+recent,28,76,487,2869,16.93,43.29,111,Yemen (North Yemen); Saudi Arabia
+recent,29,88,470,2380,34.62,62.76,110,Afghanistan
