@@ -2,7 +2,7 @@
 
 A Streamlit decision-support dashboard that maps armed-conflict clusters, estimates conflict-related deaths for a country-year, compares input scenarios, and benchmarks Pandas against Apache Spark.
 
-↗ [Live Demo](https://global-conflict-risk.streamlit.app/) · [Source Code](https://github.com/haninhammoud01/prediksi-konflik-app)
+↗ [Live Demo](https://global--conflict--risks.streamlit.app/) · [Source Code](https://github.com/haninhammoud01/conflict-risk)
 
 ```
 > Course       : Big Data Analysis
@@ -14,7 +14,7 @@ A Streamlit decision-support dashboard that maps armed-conflict clusters, estima
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-Web%20Application-FF4B4B?logo=streamlit&logoColor=white)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B)](https://prediksi-konflik-app-3m3pxy5qzjitqupgcyh5vb.streamlit.app/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B)](https://global--conflict--risks.streamlit.app/)
 
 ## Screenshots
 
@@ -57,8 +57,8 @@ Python · Streamlit · Pandas · NumPy · Scikit-learn · Plotly · Apache Spark
 ## Getting Started
 
 ```bash
-git clone https://github.com/haninhammoud01/prediksi-konflik-app.git
-cd prediksi-konflik-app
+git clone https://github.com/haninhammoud01/conflict-risk.git
+cd conflict-risk
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
