@@ -17,71 +17,81 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+def tema_aktif():
+    """Tema Streamlit yang sedang aktif; hanya dipakai untuk memilih gaya peta awal."""
+    try:
+        return "light" if st.context.theme.type == "light" else "dark"
+    except Exception:
+        return "dark"
+
+
+# Warna netral: teks dan latar mengikuti tema Light/Dark Streamlit, sehingga tampilan konsisten di kedua mode.
+# Nilai None berarti warna diwarisi dari tema aktif (termasuk grafik Plotly).
+T = {
+    "font": None,
+    "strong": None,
+    "muted": None,
+    "plot_bg": "rgba(128, 128, 128, 0.08)",
+    "grid": "rgba(128, 128, 128, 0.25)",
+    "gauge_bg": "rgba(128, 128, 128, 0.10)",
+    "bar_line": "rgba(128, 128, 128, 0.45)",
+    "hline": "#64748b",
+    "rec_bg": "rgba(128, 128, 128, 0.10)",
+    "note": "#d97706",
+    # warna teks status risiko yang terbaca di latar terang maupun gelap
+    "teks_risiko": {"#ef4444": "#dc2626", "#f97316": "#ea580c", "#eab308": "#ca8a04", "#10b981": "#059669"},
+}
+
 st.markdown("""
 <style>
-    /* Latar Belakang Utama Gradient Gelap */
-    .stApp {
-        background: radial-gradient(circle at top right, #1e1b2e 0%, #0f111a 45%, #090a0f 100%);
-        color: #f1f5f9;
-    }
-    
-    /* Styling Sidebar */
-    [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #131624 0%, #0c0e17 100%);
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    /* Header Banner Glassmorphism */
+    /* Header Banner */
     .hero-banner {
-        background: linear-gradient(135deg, rgba(220, 38, 38, 0.16) 0%, rgba(30, 41, 59, 0.45) 100%);
-        border: 1px solid rgba(248, 113, 113, 0.25);
+        background: linear-gradient(135deg, rgba(220, 38, 38, 0.10) 0%, rgba(128, 128, 128, 0.10) 100%);
+        border: 1px solid rgba(220, 38, 38, 0.30);
         border-radius: 16px;
         padding: 24px 28px;
         margin-bottom: 24px;
-        backdrop-filter: blur(10px);
     }
     .hero-title {
         font-size: 2rem;
         font-weight: 800;
-        background: linear-gradient(90deg, #ffffff 0%, #fca5a5 100%);
+        background: linear-gradient(90deg, #dc2626 0%, #ea580c 100%);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         margin-bottom: 6px;
     }
     .hero-subtitle {
-        color: #94a3b8;
+        opacity: 0.75;
         font-size: 0.98rem;
         margin: 0;
     }
 
     /* Kartu KPI */
     .kpi-card {
-        background: rgba(30, 41, 59, 0.45);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(128, 128, 128, 0.10);
+        border: 1px solid rgba(128, 128, 128, 0.25);
         border-radius: 14px;
         padding: 18px 20px;
-        backdrop-filter: blur(8px);
         transition: transform 0.2s ease;
     }
     .kpi-card:hover {
         transform: translateY(-2px);
-        border-color: rgba(248, 113, 113, 0.35);
+        border-color: rgba(220, 38, 38, 0.45);
     }
     .kpi-label {
         font-size: 0.82rem;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: #94a3b8;
+        opacity: 0.7;
         margin-bottom: 6px;
     }
     .kpi-value {
         font-size: 1.75rem;
         font-weight: 700;
-        color: #f8fafc;
     }
-    .kpi-delta-up { color: #f87171; font-size: 0.85rem; margin-top: 4px; }
-    .kpi-delta-down { color: #34d399; font-size: 0.85rem; margin-top: 4px; }
-    .kpi-delta-neutral { color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }
+    .kpi-delta-up { color: #dc2626; font-size: 0.85rem; margin-top: 4px; }
+    .kpi-delta-down { color: #059669; font-size: 0.85rem; margin-top: 4px; }
+    .kpi-delta-neutral { opacity: 0.7; font-size: 0.85rem; margin-top: 4px; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -234,6 +244,7 @@ persen_perubahan = ((selisih / prev_deaths) * 100) if prev_deaths > 0 else 0.0
 
 # Kategorisasi Level Risiko
 status_risiko, warna_status = klasifikasi_risiko(prediksi_korban)
+warna_teks = T["teks_risiko"].get(warna_status, warna_status)  # warna teks yang terbaca di tema aktif
 
 # ==========================================
 # 5. TAMPILAN UTAMA (DASHBOARD)
@@ -285,7 +296,7 @@ with tab_prediksi:
         st.markdown(f"""
     <div class="kpi-card">
         <div class="kpi-label">Status Klasifikasi Risiko</div>
-        <div class="kpi-value" style="font-size:1.25rem; color:{warna_status}; margin-top:6px;">{status_risiko}</div>
+        <div class="kpi-value" style="font-size:1.25rem; color:{warna_teks}; margin-top:6px;">{status_risiko}</div>
         <div class="kpi-delta-neutral">Wilayah: <b>{region}</b></div>
     </div>
     """, unsafe_allow_html=True)
@@ -325,7 +336,7 @@ with tab_prediksi:
             textposition="outside",
             marker=dict(
                 color=["#3b82f6", warna_status],
-                line=dict(color="rgba(255,255,255,0.2)", width=1.5)
+                line=dict(color=T["bar_line"], width=1.5)
             ),
             width=[0.45, 0.45]
         ))
@@ -333,9 +344,9 @@ with tab_prediksi:
         max_y = max(prev_deaths, prediksi_korban, 10) * 1.25
         fig_bar.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(30, 41, 59, 0.35)",
-            font=dict(color="#e2e8f0"),
-            yaxis=dict(title="Jumlah Korban Jiwa", range=[0, max_y], gridcolor="rgba(255,255,255,0.07)"),
+            plot_bgcolor=T["plot_bg"],
+            font=dict(color=T["font"]),
+            yaxis=dict(title="Jumlah Korban Jiwa", range=[0, max_y], gridcolor=T["grid"]),
             xaxis=dict(showgrid=False),
             margin=dict(l=20, r=20, t=30, b=20),
             height=370
@@ -373,10 +384,10 @@ with tab_prediksi:
             fig_imp.update_traces(textposition='outside')
             fig_imp.update_layout(
                 paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(30, 41, 59, 0.35)",
-                font=dict(color="#e2e8f0"),
+                plot_bgcolor=T["plot_bg"],
+                font=dict(color=T["font"]),
                 coloraxis_showscale=False,
-                xaxis=dict(title="Kontribusi Pengaruh (%)", range=[0, df_imp['Bobot (%)'].max() * 1.2], gridcolor="rgba(255,255,255,0.07)"),
+                xaxis=dict(title="Kontribusi Pengaruh (%)", range=[0, df_imp['Bobot (%)'].max() * 1.2], gridcolor=T["grid"]),
                 yaxis=dict(title="", showgrid=False),
                 margin=dict(l=10, r=30, t=30, b=20),
                 height=370
@@ -392,11 +403,11 @@ with tab_prediksi:
         fig_gauge = go.Figure(go.Indicator(
             mode="gauge+number",
             value=prediksi_korban,
-            number={'suffix': " jiwa", 'font': {'size': 28, 'color': '#f8fafc'}},
+            number={'suffix': " jiwa", 'font': {'size': 28, 'color': T["strong"]}},
             gauge={
-                'axis': {'range': [0, max(2000, prediksi_korban * 1.2)], 'tickcolor': "#94a3b8"},
+                'axis': {'range': [0, max(2000, prediksi_korban * 1.2)], 'tickcolor': T["muted"]},
                 'bar': {'color': warna_status},
-                'bgcolor': "rgba(30, 41, 59, 0.5)",
+                'bgcolor': T["gauge_bg"],
                 'steps': [
                     {'range': [0, 25], 'color': "rgba(16, 185, 129, 0.25)"},
                     {'range': [25, 100], 'color': "rgba(234, 179, 8, 0.25)"},
@@ -407,7 +418,7 @@ with tab_prediksi:
         ))
         fig_gauge.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#e2e8f0"),
+            font=dict(color=T["font"]),
             margin=dict(l=20, r=20, t=20, b=20),
             height=250
         )
@@ -453,16 +464,16 @@ with tab_prediksi:
 
     catatan_tren = ""
     if prediksi_korban < 25 and persen_perubahan >= 30:
-        catatan_tren = f"<p style='color:#fbbf24; margin-top:10px; font-size:0.9rem;'><b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
+        catatan_tren = f"<p style='color:{T['note']}; margin-top:10px; font-size:0.9rem;'><b>Peringatan Tren:</b> Meskipun status absolut masih Rendah (&lt;25 jiwa), terjadi lonjakan prediksi sebesar <b>+{persen_perubahan:.1f}%</b> dibanding tahun lalu yang perlu diwaspadai.</p>"
 
     items_html = "".join([f"<li style='margin-bottom:6px;'>{item}</li>" for item in rekomendasi_list])
 
     st.markdown(f"""
-<div style="background: rgba(30, 41, 59, 0.55); border-left: 5px solid {warna_status}; border-radius: 12px; padding: 20px 24px;">
-    <div style="font-size: 1.1rem; font-weight: 700; color: {warna_status}; margin-bottom: 10px;">
+<div style="background: {T['rec_bg']}; border-left: 5px solid {warna_status}; border-radius: 12px; padding: 20px 24px;">
+    <div style="font-size: 1.1rem; font-weight: 700; color: {warna_teks}; margin-bottom: 10px;">
         {rekomendasi_judul}
     </div>
-    <ul style="color: #e2e8f0; margin: 0; padding-left: 20px; font-size: 0.95rem;">
+    <ul style="margin: 0; padding-left: 20px; font-size: 0.95rem;">
         {items_html}
     </ul>
     {catatan_tren}
@@ -525,15 +536,15 @@ with tab_skenario:
         category_orders={"Skenario": list(df_skenario["Skenario"]), "Risiko": urutan_risiko},
         labels={"Estimasi": "Estimasi korban jiwa (jiwa)", "Risiko": "Klasifikasi risiko"},
     )
-    fig_skenario.add_hline(y=df_skenario.loc[0, "Estimasi"], line_dash="dash", line_color="#94a3b8")
+    fig_skenario.add_hline(y=df_skenario.loc[0, "Estimasi"], line_dash="dash", line_color=T["hline"])
     fig_skenario.update_traces(textposition="outside")
     fig_skenario.update_layout(
         title="Estimasi Korban Jiwa per Skenario",
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(30, 41, 59, 0.35)",
-        font=dict(color="#e2e8f0"),
+        plot_bgcolor=T["plot_bg"],
+        font=dict(color=T["font"]),
         xaxis=dict(title="Skenario", showgrid=False),
-        yaxis=dict(gridcolor="rgba(255,255,255,0.07)"),
+        yaxis=dict(gridcolor=T["grid"]),
         margin=dict(l=20, r=20, t=50, b=20),
         height=400
     )
@@ -555,6 +566,12 @@ with tab_skenario:
 # 7. PETA KONFLIK & KLASTER GEOGRAFIS
 # ==========================================
 GEO_DIR = Path(__file__).parent / "data"
+GAYA_PETA = {
+    "Terang": dict(style="carto-positron", noise="#94a3b8", noise_op=0.55, teks="#0f172a",
+                   legend_bg="rgba(255, 255, 255, 0.85)", legend_font="#1e293b"),
+    "Gelap": dict(style="carto-darkmatter", noise="#64748b", noise_op=0.45, teks="#ffffff",
+                  legend_bg="rgba(15, 17, 26, 0.75)", legend_font="#e2e8f0"),
+}
 PALET_KLASTER = ["#38bdf8", "#f97316", "#a78bfa", "#34d399", "#f472b6",
                  "#facc15", "#60a5fa", "#fb7185", "#2dd4bf", "#c084fc"]
 
@@ -587,13 +604,16 @@ with tab_peta:
     else:
         geo_cells, geo_klaster = muat_data_geo()
 
-        f1, f2, f3 = st.columns([1.3, 1, 1])
+        f1, f2, f3, f4 = st.columns([1.2, 1, 0.9, 0.8])
         with f1:
             geo_periode = st.radio("Periode data", ["1989-2025", "2015-2025"], horizontal=True)
         with f2:
             geo_ukuran = st.selectbox("Ukuran titik", ["Jumlah kejadian", "Korban jiwa"])
         with f3:
+            geo_gaya = st.radio("Gaya peta", ["Terang", "Gelap"], index=0 if tema_aktif() == "light" else 1, horizontal=True)
+        with f4:
             geo_noise = st.checkbox("Tampilkan noise", value=True)
+        gaya = GAYA_PETA[geo_gaya]
 
         kunci = "all" if geo_periode == "1989-2025" else "recent"
         sel = geo_cells[geo_cells["period"] == kunci].copy()
@@ -635,23 +655,24 @@ with tab_peta:
         fig_peta = go.Figure()
         if geo_noise:
             noise_df = sel[sel["cluster"] < 0]
-            fig_peta.add_trace(jejak_sel(noise_df, "#64748b", "Noise", 0.45))
+            fig_peta.add_trace(jejak_sel(noise_df, gaya["noise"], "Noise", gaya["noise_op"]))
         klaster_df = sel[sel["cluster"] > 0]
         warna_klaster = [PALET_KLASTER[(int(k) - 1) % len(PALET_KLASTER)] for k in klaster_df["cluster"]]
         fig_peta.add_trace(jejak_sel(klaster_df, warna_klaster, "Sel dalam klaster", 0.75))
         fig_peta.add_trace(go.Scattermap(
             lat=ringkas["center_lat"], lon=ringkas["center_lon"], mode="text", name="Nomor klaster",
-            text=ringkas["cluster"].astype(str), textfont=dict(size=13, color="#ffffff"), hoverinfo="skip",
+            text=ringkas["cluster"].astype(str), textfont=dict(size=13, color=gaya["teks"]), hoverinfo="skip",
             showlegend=False
         ))
         fig_peta.update_layout(
             title="Distribusi Geografis Kejadian dan Klaster DBSCAN",
-            map=dict(style="carto-darkmatter", center=dict(lat=15, lon=30), zoom=1.1),
+            map=dict(style=gaya["style"], center=dict(lat=15, lon=30), zoom=1.1),
             paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#e2e8f0"),
+            font=dict(color=T["font"]),
             margin=dict(l=0, r=0, t=50, b=0),
             height=560,
-            legend=dict(title="Legenda", bgcolor="rgba(15, 17, 26, 0.75)", x=0.01, y=0.99)
+            legend=dict(title=dict(text="Legenda", font=dict(color=gaya["legend_font"])), font=dict(color=gaya["legend_font"]),
+                        bgcolor=gaya["legend_bg"], x=0.01, y=0.99)
         )
         st.plotly_chart(fig_peta, width="stretch")
         st.caption(
@@ -741,14 +762,14 @@ def muat_benchmark():
 def gaya_grafik(fig, tinggi=380):
     fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(30, 41, 59, 0.35)",
-        font=dict(color="#e2e8f0"),
+        plot_bgcolor=T["plot_bg"],
+        font=dict(color=T["font"]),
         margin=dict(l=20, r=20, t=50, b=20),
         height=tinggi,
         legend_title_text="Mesin"
     )
-    fig.update_xaxes(gridcolor="rgba(255,255,255,0.07)")
-    fig.update_yaxes(gridcolor="rgba(255,255,255,0.07)")
+    fig.update_xaxes(gridcolor=T["grid"])
+    fig.update_yaxes(gridcolor=T["grid"])
     return fig
 
 
